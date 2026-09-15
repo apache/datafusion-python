@@ -309,9 +309,8 @@ class SessionExtensionComponents:
     """Physical optimizer rules to install on the session.
 
     Objects exposing ``__datafusion_physical_optimizer_rule__``. Unlike
-    functions these never collide: rules accumulate, so two extensions may each
-    contribute one without either having to know about the other. All the rules
-    in one call install together, in declaration order.
+    functions these never collide — they accumulate. All the rules in one call
+    install together, in declaration order. See :ref:`extension_other_hooks`.
     """
 
     def __post_init__(self) -> None:
