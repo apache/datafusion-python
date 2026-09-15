@@ -173,7 +173,7 @@ class _Contributions(NamedTuple):
     ``test_every_component_field_has_an_installer`` is what fails if it gets
     neither.
 
-    Functions are kept paired with the extension that declared them and with
+    Named components are kept paired with the extension that declared them and with
     that extension's position in the argument list, so a name claimed twice can
     name both sides and tell which remedy applies.
     """
@@ -192,6 +192,12 @@ class _Contributions(NamedTuple):
 
     udwfs: list[tuple[int, object, Any]]
     """Declared window functions, as :py:attr:`udfs`."""
+
+    udtfs: list[tuple[int, object, tuple[str, Any]]]
+    """Declared table functions as ``(position, extension, (name, function))``."""
+
+    table_providers: list[tuple[int, object, tuple[str, Any]]]
+    """Declared tables as ``(position, extension, (name, provider))``."""
 
     physical_optimizer_rules: list[tuple[object, Any]]
     """Declared optimizer rules as ``(extension, rule)``.
@@ -237,7 +243,7 @@ def _collect_contributions(
             )
             raise TypeError(msg)
 
-    contributed = _Contributions([], [], [], [], [], [])
+    contributed = _Contributions([], [], [], [], [], [], [], [])
     for position, extension in enumerate(extensions):
         if not isinstance(extension, _extensions.SessionComponentsExportable):
             continue
@@ -251,16 +257,75 @@ def _collect_contributions(
             raise TypeError(msg)
         contributed.logical_codecs.extend(components.logical_extension_codecs)
         contributed.physical_codecs.extend(components.physical_extension_codecs)
-        for declared, functions in (
+        for declared, items in (
             (contributed.udfs, components.udfs),
             (contributed.udafs, components.udafs),
             (contributed.udwfs, components.udwfs),
+            (contributed.udtfs, components.udtfs),
+            (contributed.table_providers, components.table_providers),
         ):
-            declared.extend((position, extension, item) for item in functions)
+            declared.extend((position, extension, item) for item in items)
         contributed.physical_optimizer_rules.extend(
             (extension, rule) for rule in components.physical_optimizer_rules
         )
     return contributed
+
+
+def _declared_twice(
+    label: str,
+    name: str,
+    first: tuple[int, object],
+    second: tuple[int, object],
+) -> str:
+    """Message for a name declared twice, by ``(position, extension)`` pairs."""
+    # Keyed on position, not object identity: one argument listed twice is what
+    # tells the reader a single bundle claimed the name twice, which is the only
+    # case a rename can fix. See `extension_bundles_collisions` in the extension
+    # guide.
+    claimed_at, claimed_by = first
+    position, extension = second
+    return (
+        f"A {label} named {name!r} is declared twice: argument "
+        f"{claimed_at} ({claimed_by!r}) and argument {position} "
+        f"({extension!r}). Registrations have no fall-through, so one "
+        "would silently replace the other. Rename one if both came "
+        "from an extension you own, drop the repeat if one extension "
+        "was passed twice, or install them on separate sessions."
+    )
+
+
+def _reject_repeated_names(
+    declared: list[tuple[int, object, tuple[str, Any]]],
+    label: str,
+) -> list[tuple[str, Any]]:
+    """Refuse a name declared twice, for the fields holding ``(name, value)`` pairs.
+
+    The sibling of the name check in :py:func:`_resolve_declared_functions`,
+    for components whose name is given alongside the value rather than read
+    off it. Only names declared *in this call* are compared; whether claiming
+    one the session already holds is allowed is the component's own business,
+    and for tables it is checked when the name is resolved.
+
+    Args:
+        declared: ``(position, extension, (name, value))`` triples in
+            declaration order, where ``position`` indexes the
+            ``with_extensions`` argument list.
+        label: What to call this sort of component in an error.
+
+    Returns:
+        The ``(name, value)`` pairs, in declaration order.
+
+    Raises:
+        ValueError: If two declarations claim the same name.
+    """
+    claimed: dict[str, tuple[int, object]] = {}
+    for position, extension, (name, _) in declared:
+        if name in claimed:
+            raise ValueError(
+                _declared_twice(label, name, claimed[name], (position, extension))
+            )
+        claimed[name] = (position, extension)
+    return [pair for _, _, pair in declared]
 
 
 def _resolve_declared_functions(
@@ -311,20 +376,9 @@ def _resolve_declared_functions(
             raise TypeError(msg)
         name = wrapped.name
         if name in claimed:
-            # Keyed on position, not object identity: one argument listed
-            # twice is what tells the reader a single bundle claimed the name
-            # twice, which is the only case a rename can fix. See
-            # `extension_bundles_collisions` in the extension guide.
-            claimed_at, claimed_by = claimed[name]
-            msg = (
-                f"A {label} named {name!r} is declared twice: argument "
-                f"{claimed_at} ({claimed_by!r}) and argument {position} "
-                f"({extension!r}). Registrations have no fall-through, so one "
-                "would silently replace the other. Rename one if both came "
-                "from an extension you own, drop the repeat if one extension "
-                "was passed twice, or install them on separate sessions."
+            raise ValueError(
+                _declared_twice(label, name, claimed[name], (position, extension))
             )
-            raise ValueError(msg)
         claimed[name] = (position, extension)
         resolved.append(wrapped)
     return resolved
@@ -2136,10 +2190,10 @@ class SessionContext:
 
         Nothing is written to the session until every hook has returned and
         every component has been validated, so a hook that raises leaves the
-        session as it was. Declared functions and optimizer rules install after
-        the planner is bound, and are visible on every handle sharing this
-        session. A hook that *mutates* the context it is handed is not rolled
-        back — see :ref:`extension_bundles_transaction`.
+        session as it was. Declared tables install first and everything else
+        after the planner is bound; all of them are visible on every handle
+        sharing this session. A hook that *mutates* the context it is handed is
+        not rolled back — see :ref:`extension_bundles_transaction`.
 
         A call that installs optimizer rules rebuilds the session state, which
         drops the session's prepared statements — see
@@ -2250,6 +2304,21 @@ class SessionContext:
             "window function",
         )
 
+        # Table functions and tables are different: their getters *do* take the
+        # session, so each is resolved against `new`, not `self` -- the handle
+        # the components hook saw is missing this call's codecs.
+        udtfs = [
+            _ud.TableFunction(name, func, new)
+            for name, func in _reject_repeated_names(
+                contributed.udtfs, "table function"
+            )
+        ]
+        # Imports each provider, resolves each name to the schema that will hold
+        # it, and refuses a name that is already taken.
+        tables = new.ctx._resolve_extension_tables(
+            _reject_repeated_names(contributed.table_providers, "table")
+        )
+
         # Rules accumulate, so there is no name to check and nothing to refuse
         # -- only the capsules to import while failing is still free.
         rules = _resolve_declared_rules(
@@ -2272,10 +2341,11 @@ class SessionContext:
             ],
             new,
             bool(contributed.logical_codecs or contributed.physical_codecs),
+            tables,
             rules,
         )
 
-        # The rest of the commit. These three registrations cannot fail, which
+        # The rest of the commit. These four registrations cannot fail, which
         # is what lets them run after the point of no return -- see
         # docs/source/contributor-guide/ffi-internals.md, under "Why
         # `with_extensions` commits last". It runs after the planner hooks, so
@@ -2286,6 +2356,8 @@ class SessionContext:
             new.register_udaf(function)
         for function in udwfs:
             new.register_udwf(function)
+        for function in udtfs:
+            new.register_udtf(function)
         return new
 
     def table_provider(self, name: str) -> Table:
