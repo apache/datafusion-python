@@ -199,6 +199,9 @@ class _Contributions(NamedTuple):
     table_providers: list[tuple[int, object, Any]]
     """Declared tables as ``(position, extension, (name, provider))``."""
 
+    catalog_providers: list[tuple[int, object, Any]]
+    """Declared catalogs, as :py:attr:`table_providers`."""
+
     physical_optimizer_rules: list[tuple[object, Any]]
     """Declared optimizer rules as ``(extension, rule)``.
 
@@ -243,7 +246,7 @@ def _collect_contributions(
             )
             raise TypeError(msg)
 
-    contributed = _Contributions([], [], [], [], [], [], [], [])
+    contributed = _Contributions([], [], [], [], [], [], [], [], [])
     for position, extension in enumerate(extensions):
         if not isinstance(extension, _extensions.SessionComponentsExportable):
             continue
@@ -263,6 +266,7 @@ def _collect_contributions(
             (contributed.udwfs, components.udwfs),
             (contributed.udtfs, components.udtfs),
             (contributed.table_providers, components.table_providers),
+            (contributed.catalog_providers, components.catalog_providers),
         ):
             declared.extend((position, extension, item) for item in items)
         contributed.physical_optimizer_rules.extend(
@@ -2329,6 +2333,13 @@ class SessionContext:
         tables = new.ctx._resolve_extension_tables(
             _reject_repeated_names(contributed.table_providers, "table")
         )
+        # Bound to `new` for the same reason: the catalog getter is handed the
+        # logical codec its provider will serialize through. Unlike a table a
+        # catalog may replace one the session holds, so only names claimed
+        # twice within the call are refused.
+        catalogs = new.ctx._resolve_extension_catalogs(
+            _reject_repeated_names(contributed.catalog_providers, "catalog")
+        )
 
         # Rules accumulate, so there is no name to check and nothing to refuse
         # -- only the capsules to import while failing is still free.
@@ -2338,7 +2349,7 @@ class SessionContext:
         )
 
         # Phase two: run the planner hooks, then bind the planner and install
-        # the rules. Each hook runs against `new`, which carries the final
+        # everything resolved above except the functions. Each hook runs against `new`, which carries the final
         # chains, so a planner captured there never sees a partial codec set.
         # The hook loop and the guard that skips the rebind for a call that
         # installs nothing live on the Rust side -- see `_commit_extensions`.
@@ -2353,6 +2364,7 @@ class SessionContext:
             new,
             bool(contributed.logical_codecs or contributed.physical_codecs),
             tables,
+            catalogs,
             rules,
         )
 
