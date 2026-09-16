@@ -2232,7 +2232,8 @@ class SessionContext:
                 and does not name the bundle, because by then the declaration
                 has already been accepted as the right shape.
             Exception: If a declared table cannot be resolved — the name is
-                taken, the schema unknown, or the value not a table.
+                already registered, two declarations resolve to one table, the
+                schema is unknown, or the value is not a table.
 
         Examples:
             The returned handle is a different object sharing one session, and
