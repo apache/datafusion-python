@@ -193,10 +193,10 @@ class _Contributions(NamedTuple):
     udwfs: list[tuple[int, object, Any]]
     """Declared window functions, as :py:attr:`udfs`."""
 
-    udtfs: list[tuple[int, object, tuple[str, Any]]]
+    udtfs: list[tuple[int, object, Any]]
     """Declared table functions as ``(position, extension, (name, function))``."""
 
-    table_providers: list[tuple[int, object, tuple[str, Any]]]
+    table_providers: list[tuple[int, object, Any]]
     """Declared tables as ``(position, extension, (name, provider))``."""
 
     physical_optimizer_rules: list[tuple[object, Any]]
@@ -295,7 +295,7 @@ def _declared_twice(
 
 
 def _reject_repeated_names(
-    declared: list[tuple[int, object, tuple[str, Any]]],
+    declared: list[tuple[int, object, Any]],
     label: str,
 ) -> list[tuple[str, Any]]:
     """Refuse a name declared twice, for the fields holding ``(name, value)`` pairs.
@@ -2223,14 +2223,16 @@ class SessionContext:
                 capsule getter, or if a declared optimizer rule does not expose
                 its capsule getter.
             ValueError: If two codecs claim the same id, if one call declares a
-                function of one kind under the same name twice, or if a
-                getter returns a capsule of the wrong kind. See
+                table, or a function of one kind, under the same name twice, or
+                if a getter returns a capsule of the wrong kind. See
                 :py:meth:`with_logical_extension_codec` for how ids are
                 assigned.
             RuntimeError: If a getter is present but returns something that is
                 not a ``PyCapsule`` at all. The message comes from the importer
                 and does not name the bundle, because by then the declaration
                 has already been accepted as the right shape.
+            Exception: If a declared table cannot be resolved — the name is
+                taken, the schema unknown, or the value not a table.
 
         Examples:
             The returned handle is a different object sharing one session, and
