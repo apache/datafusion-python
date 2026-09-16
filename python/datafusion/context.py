@@ -2046,7 +2046,8 @@ class SessionContext:
         PyCapsule, typically produced by a separate compiled extension. The
         underlying :class:`SessionState` is rebuilt from its current state
         with the new rule appended, so previously registered tables, UDFs,
-        and catalogs are preserved.
+        and catalogs are preserved. Prepared statements are not — see
+        :ref:`extension_rule_rebuild`.
 
         Args:
             rule: Object exposing ``__datafusion_physical_optimizer_rule__``,
@@ -2141,6 +2142,10 @@ class SessionContext:
         the planner is bound, and are visible on every handle sharing this
         session. A hook that *mutates* the context it is handed is not rolled
         back — see :ref:`extension_bundles_transaction`.
+
+        A call that installs optimizer rules rebuilds the session state, which
+        drops the session's prepared statements — see
+        :ref:`extension_rule_rebuild`.
 
         Shares its session with this context — see :py:class:`SessionContext`.
 
