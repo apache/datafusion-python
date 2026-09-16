@@ -330,9 +330,7 @@ def _resolve_declared_functions(
     return resolved
 
 
-def _resolve_declared_rules(
-    declared: list[tuple[object, Any]], resolve: Any
-) -> Any:
+def _resolve_declared_rules(declared: list[tuple[object, Any]], resolve: Any) -> Any:
     """Import the capsule of every physical optimizer rule an extension declared.
 
     There is no name to check — rules accumulate — so unlike
@@ -2259,13 +2257,13 @@ class SessionContext:
             new.ctx._resolve_extension_physical_optimizer_rules,
         )
 
-        # Phase two: run the planner hooks, then bind the planner. Each hook
-        # runs against `new`, which carries the final chains, so a planner
-        # captured there never sees a partial codec set. The hook loop and the
-        # guard that skips the rebind for a call that installs nothing live on
-        # the Rust side -- see `_commit_extensions`. The list is narrowed with
-        # the same check the validation above uses, so one predicate decides
-        # both what is admitted and what is called.
+        # Phase two: run the planner hooks, then bind the planner and install
+        # the rules. Each hook runs against `new`, which carries the final
+        # chains, so a planner captured there never sees a partial codec set.
+        # The hook loop and the guard that skips the rebind for a call that
+        # installs nothing live on the Rust side -- see `_commit_extensions`.
+        # The list is narrowed with the same check the validation above uses, so
+        # one predicate decides both what is admitted and what is called.
         new.ctx._commit_extensions(
             [
                 e
@@ -2274,8 +2272,8 @@ class SessionContext:
             ],
             new,
             bool(contributed.logical_codecs or contributed.physical_codecs),
+            rules,
         )
-        new.ctx._install_extension_physical_optimizer_rules(rules)
 
         # The rest of the commit. These three registrations cannot fail, which
         # is what lets them run after the point of no return -- see

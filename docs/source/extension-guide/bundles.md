@@ -21,8 +21,8 @@
 
 # Extension bundles
 
-If your library ships codecs, functions, or a query planner, expose a **bundle**
-and let callers install it with
+If your library ships codecs, functions, physical optimizer rules, or a query
+planner, expose a **bundle** and let callers install it with
 {py:meth}`~datafusion.SessionContext.with_extensions`. This is the recommended
 way to package an extension, and the rest of this page explains what the
 bundle protocol asks of you and why.
