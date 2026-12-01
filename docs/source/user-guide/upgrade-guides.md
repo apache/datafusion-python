@@ -21,6 +21,13 @@
 
 ## DataFusion 56.0.0
 
+The upstream
+[DataFusion 56.0.0 upgrade guide](https://datafusion.apache.org/versions/56.0.0/library-user-guide/upgrading/56.0.0.html)
+lists the changes in DataFusion itself. Several of them change query results
+with no change to Python code, for example how the session time zone applies
+to comparisons that mix timestamps with and without a time zone, and
+`__HIVE_DEFAULT_PARTITION__` directories now reading as NULL.
+
 ### `sort` and `order_by` now order `NULLS LAST` by default
 
 Calling `.sort(...)` on a DataFrame or using the `.order_by(...)` function now
@@ -41,6 +48,79 @@ expr = f.first_value(column("a")).over(
         order_by=f.order_by(column("b"), nulls_first=True)
     )
 )
+```
+
+### `DescribeTable` logical node replaced by `Show`
+
+The `DescribeTable` logical node was replaced by the `Show` node, which
+processes `DESCRIBE`, `SHOW TABLES`, `SHOW COLUMNS`, `SHOW CREATE TABLE`,
+`SHOW FUNCTIONS`, and `SHOW <variable>`. Use the `Show.kind()` method to
+determine the type. Example:
+
+```python
+plan = ctx.sql("describe foo").logical_plan().to_variant()
+assert isinstance(plan, Show)
+plan.kind()  # "columns"
+
+plan = ctx.sql("describe select a from foo").logical_plan().to_variant()
+assert isinstance(plan, Show)
+plan.kind()  # "describe"
+
+plan = ctx.sql("show tables").logical_plan().to_variant()
+assert isinstance(plan, Show)
+plan.kind()  # "tables"
+```
+
+`DescribeTable.schema()` returned the schema of the described table. For
+`DESCRIBE <table>`, `Show.schema()` returns `None` because the plan no longer
+carries that schema, so read it from the table instead. For
+`DESCRIBE <query>`, `Show.schema()` still returns the schema of the query.
+
+```python
+plan = ctx.sql("describe foo").logical_plan().to_variant()
+plan.schema()  # before: schema of foo; after: None
+ctx.table("foo").schema()  # schema of foo, before and after
+```
+
+The `SHOW` statements used to plan as ordinary queries over
+`information_schema`, so `to_variant()` returned a query plan for them. They
+now return a `Show` node with no inputs.
+
+### `map_extract` and `element_at` return an empty list for a missing key
+
+{py:func}`~datafusion.functions.map_extract` and its alias
+{py:func}`~datafusion.functions.element_at` now return `[]` instead of
+`[None]` when the key is absent.
+
+```python
+f.map_extract(column("m"), lit("missing"))  # before: [None]; after: []
+```
+
+### CSV `null_regex` applies to the data
+
+The `null_regex` option of {py:class}`~datafusion.options.CsvReadOptions` used
+to apply only while inferring the schema. It now also decides which fields are
+read as null. Fields that match the pattern are read as null, where they used
+to come back as the literal text, or fail to parse in a numeric column. Fields
+that do not match are read as values, and that includes empty fields, which
+used to be read as null. To keep empty fields null, add an empty alternative to
+the pattern:
+
+```python
+CsvReadOptions().with_null_regex(r"^(null|NULL|N/A)$")  # empty fields read as ""
+CsvReadOptions().with_null_regex(r"^(null|NULL|N/A|)$")  # empty fields read as null
+```
+
+### Session time zone values are validated
+
+Setting `datafusion.execution.time_zone` to a value that is not a valid time
+zone now raises a `ValueError` when it is set, through either SQL `SET` or
+{py:meth}`~datafusion.context.SessionConfig.set`. Use a time zone name such as
+`'America/New_York'` or an offset such as `'+05:00'`.
+
+```python
+ctx.sql("SET TIME ZONE = 1")  # before: accepted; after: ValueError
+ctx.sql("SET TIME ZONE = 'UTC'")  # accepted, before and after
 ```
 
 ## DataFusion 55.0.0
