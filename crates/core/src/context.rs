@@ -616,7 +616,17 @@ impl PySessionContext {
         let schema = if let Some(schema) = schema {
             SchemaRef::from(schema.0)
         } else {
-            partitions.0[0][0].schema()
+            partitions
+                .0
+                .iter()
+                .find_map(|partition| partition.first())
+                .ok_or_else(|| {
+                    PyValueError::new_err(
+                        "Cannot create a DataFrame without a schema: the \
+                         provided partitions contain no record batches.",
+                    )
+                })?
+                .schema()
         };
 
         let table = MemTable::try_new(schema, partitions.0)?;
