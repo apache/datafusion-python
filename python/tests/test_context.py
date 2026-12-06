@@ -212,6 +212,27 @@ def test_register_record_batches_empty(ctx):
     assert ctx.sql("SELECT a FROM t2").collect()[0].column(0) == pa.array([1, 2, 3])
 
 
+@pytest.mark.parametrize(
+    "partitions", [[], [[]], [[], []]], ids=["no_partitions", "one_empty", "all_empty"]
+)
+def test_create_dataframe_no_batches_no_schema_raises(ctx, partitions):
+    with pytest.raises(ValueError, match="no record batches"):
+        ctx.create_dataframe(partitions)
+
+
+def test_create_dataframe_empty_batches_with_explicit_schema(ctx):
+    schema = pa.schema([("a", pa.int64())])
+    df = ctx.create_dataframe([[]], schema=schema)
+    assert df.schema() == schema
+    assert df.count() == 0
+
+
+def test_create_dataframe_infers_schema_from_later_partition(ctx):
+    batch = pa.RecordBatch.from_arrays([pa.array([1, 2, 3])], names=["a"])
+    df = ctx.create_dataframe([[], [batch]])
+    assert df.to_pydict() == {"a": [1, 2, 3]}
+
+
 def test_create_dataframe_registers_unique_table_name(ctx):
     # create a RecordBatch and register it as memtable
     batch = pa.RecordBatch.from_arrays(
