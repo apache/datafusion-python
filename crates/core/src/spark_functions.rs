@@ -135,6 +135,8 @@ spark_expr_fn!(shiftrightunsigned, value shift);
 // ---------------------------------------------------------------------------
 
 spark_expr_fn!(size, arg1);
+spark_expr_fn!(equal_null, arg1 arg2);
+spark_udf_vec!(stack, udf::generator::stack);
 
 // Python keyword `if` → exposed as `if_`. Upstream Rust ident is `r#if`.
 #[pyfunction]
@@ -267,6 +269,9 @@ fn substr(str: PyExpr, pos: PyExpr, len: Option<PyExpr>) -> PyExpr {
     Expr::ScalarFunction(ScalarFunction::new_udf(udf::string::substring(), args)).into()
 }
 spark_expr_fn!(unbase64, str);
+spark_expr_fn!(encode, string_or_binary charset);
+spark_udf_vec!(to_binary, udf::string::to_binary);
+spark_udf_vec!(try_to_binary, udf::string::try_to_binary);
 spark_expr_fn!(soundex, str);
 spark_expr_fn!(is_valid_utf8, str);
 spark_expr_fn!(make_valid_utf8, str);
@@ -310,6 +315,8 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(shiftrightunsigned))?;
     // Collection
     m.add_wrapped(wrap_pyfunction!(size))?;
+    m.add_wrapped(wrap_pyfunction!(equal_null))?;
+    m.add_wrapped(wrap_pyfunction!(stack))?;
     // Conditional
     m.add_wrapped(wrap_pyfunction!(if_))?;
     // Conversion
@@ -386,6 +393,9 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(substring))?;
     m.add_wrapped(wrap_pyfunction!(substr))?;
     m.add_wrapped(wrap_pyfunction!(unbase64))?;
+    m.add_wrapped(wrap_pyfunction!(encode))?;
+    m.add_wrapped(wrap_pyfunction!(to_binary))?;
+    m.add_wrapped(wrap_pyfunction!(try_to_binary))?;
     m.add_wrapped(wrap_pyfunction!(soundex))?;
     m.add_wrapped(wrap_pyfunction!(is_valid_utf8))?;
     m.add_wrapped(wrap_pyfunction!(make_valid_utf8))?;

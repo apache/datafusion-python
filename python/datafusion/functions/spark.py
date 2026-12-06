@@ -461,6 +461,41 @@ def size(col: Expr) -> Expr:
     return Expr(_f.size(col.expr))
 
 
+def equal_null(col1: Expr, col2: Expr) -> Expr:
+    """Spark ``equal_null``: equality that treats two NULLs as equal.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"a": [1, None, 1], "b": [1, None, None]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.equal_null(dfn.col("a"), dfn.col("b")).alias("v"))
+        >>> r.collect_column("v").to_pylist()
+        [True, True, False]
+    """
+    return Expr(_f.equal_null(col1.expr, col2.expr))
+
+
+def stack(n: Expr | int, *cols: Expr) -> Expr:
+    """Spark ``stack``: separate ``cols`` into ``n`` rows.
+
+    The rows are returned as one list of structs with the fields ``col0``,
+    ``col1`` and so on; unnest the list to get one row each. ``n`` must be an
+    integer literal. Rows that run out of values are padded with NULLs.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.stack(
+        ...         2, dfn.lit(1), dfn.lit(2), dfn.lit(3)
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        [{'col0': 1, 'col1': 2}, {'col0': 3, 'col1': None}]
+    """
+    return Expr(_f.stack(_coerce_i32(n).expr, *[c.expr for c in cols]))
+
+
 def if_(condition: Expr, if_true: Expr | Any, if_false: Expr | Any) -> Expr:
     """Spark ``if``: returns ``if_true`` when ``condition`` is true, else ``if_false``.
 
@@ -1818,6 +1853,80 @@ def soundex(col: Expr) -> Expr:
     return Expr(_f.soundex(col.expr))
 
 
+def encode(col: Expr, charset: Expr | str) -> Expr:
+    """Spark ``encode``: encode a string as binary in the character set ``charset``.
+
+    ``charset`` accepts a native ``str`` or an :class:`Expr`.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.encode(dfn.lit("abc"), "UTF-16BE").alias("v"))
+        >>> r.collect_column("v")[0].as_py().hex()
+        '006100620063'
+    """
+    return Expr(_f.encode(col.expr, coerce_to_expr(charset).expr))
+
+
+def to_binary(col: Expr, format: Expr | str | None = None) -> Expr:
+    """Spark ``to_binary``: convert a string to binary according to ``format``.
+
+    ``format`` is one of ``"hex"``, ``"utf-8"``, ``"utf8"`` or ``"base64"``,
+    and defaults to ``"hex"``. A value that cannot be converted raises an
+    error. The format must be a constant, so unlike pyspark a bare ``str`` is
+    the format itself, not a column name.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.to_binary(dfn.lit("616263")).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        b'abc'
+
+        >>> r = df.select(
+        ...     dfn.functions.spark.to_binary(
+        ...         dfn.lit("616263"), format="utf-8"
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        b'616263'
+    """
+    args = [col.expr]
+    if format is not None:
+        args.append(coerce_to_expr(format).expr)
+    return Expr(_f.to_binary(*args))
+
+
+def try_to_binary(col: Expr, format: Expr | str | None = None) -> Expr:
+    """Spark ``try_to_binary``: like ``to_binary``, but NULL instead of an error.
+
+    ``format`` defaults to ``"hex"``. As in :py:func:`to_binary`, a bare
+    ``str`` is the format itself, not a column name.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.try_to_binary(dfn.lit("xyz")).alias("v"))
+        >>> r.collect_column("v")[0].as_py() is None
+        True
+
+        >>> r = df.select(
+        ...     dfn.functions.spark.try_to_binary(
+        ...         dfn.lit("xyz"), format="utf-8"
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        b'xyz'
+    """
+    args = [col.expr]
+    if format is not None:
+        args.append(coerce_to_expr(format).expr)
+    return Expr(_f.try_to_binary(*args))
+
+
 def is_valid_utf8(str: Expr) -> Expr:
     """Spark ``is_valid_utf8``: true if the string is valid UTF-8.
 
@@ -2005,6 +2114,8 @@ __all__ = [
     "datediff",
     "datepart",
     "elt",
+    "encode",
+    "equal_null",
     "expm1",
     "factorial",
     "floor",
@@ -2058,14 +2169,17 @@ __all__ = [
     "soundex",
     "space",
     "spark_cast",
+    "stack",
     "str_to_map",
     "substr",
     "substring",
     "time_trunc",
+    "to_binary",
     "to_utc_timestamp",
     "trunc",
     "try_parse_url",
     "try_sum",
+    "try_to_binary",
     "try_url_decode",
     "unbase64",
     "unhex",
