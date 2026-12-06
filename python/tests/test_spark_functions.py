@@ -543,3 +543,59 @@ def test_last_day_date_keyword(df):
 
     d = lit(pa.scalar(dt.date(2024, 2, 10), type=pa.date32()))
     assert _val(df, spark.last_day(date=d)) == dt.date(2024, 2, 29)
+
+
+def test_equal_null():
+    ctx = SessionContext()
+    df = ctx.from_pydict({"a": [1, None, 1, 2], "b": [1, None, None, 3]})
+    result = df.select(spark.equal_null(col("a"), col("b")).alias("v"))
+    assert result.collect_column("v").to_pylist() == [True, True, False, False]
+
+
+def test_encode(df):
+    assert _val(df, spark.encode(lit("abc"), "utf-8")) == b"abc"
+    assert _val(df, spark.encode(lit("abc"), lit("UTF-16BE"))) == b"\x00a\x00b\x00c"
+    assert _val(df, spark.encode(col("s"), charset="US-ASCII")) == b"hello"
+    assert _val(df, spark.encode(lit(None).cast(pa.string()), "utf-8")) is None
+
+    with pytest.raises(Exception, match=r"(?i)charset|encod"):
+        _val(df, spark.encode(lit("abc"), "no-such-charset"))
+
+
+def test_to_binary(df):
+    assert _val(df, spark.to_binary(lit("616263"))) == b"abc"
+    assert _val(df, spark.to_binary(lit("616263"), "hex")) == b"abc"
+    assert _val(df, spark.to_binary(lit("abc"), format="utf-8")) == b"abc"
+    assert _val(df, spark.to_binary(lit("YWJj"), lit("base64"))) == b"abc"
+
+    with pytest.raises(Exception, match="to_binary"):
+        _val(df, spark.to_binary(lit("xyz")))
+
+
+def test_try_to_binary(df):
+    assert _val(df, spark.try_to_binary(lit("616263"))) == b"abc"
+    assert _val(df, spark.try_to_binary(lit("YWJj"), format="base64")) == b"abc"
+    assert _val(df, spark.try_to_binary(lit("xyz"))) is None
+    assert _val(df, spark.try_to_binary(lit("abc"), "no-such-format")) is None
+
+
+def test_stack(df):
+    stacked = spark.stack(2, lit(1), lit(2), lit(3))
+    assert _val(df, stacked) == [
+        {"col0": 1, "col1": 2},
+        {"col0": 3, "col1": None},
+    ]
+
+    rows = df.limit(1).select(stacked.alias("row")).unnest_columns("row")
+    assert rows.collect_column("row").to_pylist() == [
+        {"col0": 1, "col1": 2},
+        {"col0": 3, "col1": None},
+    ]
+
+    assert _val(df, spark.stack(lit(1), col("s"), col("i"))) == [
+        {"col0": "hello", "col1": 1}
+    ]
+
+    # ``n`` decides the result type, so it has to be a literal.
+    with pytest.raises(Exception, match=r"(?i)stack"):
+        _val(df, spark.stack(col("i"), col("s")))
