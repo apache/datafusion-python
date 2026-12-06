@@ -37,6 +37,8 @@ DataFusion supports the following join variants via the method {py:func}`~datafu
 - Left Semi Join
 - Left Anti Join
 
+ASOF joins have their own methods, described in [ASOF Join](#asof-join).
+
 For the examples in this section we'll use the following two DataFrames
 
 ```{code-cell} ipython3
@@ -106,6 +108,39 @@ the right table.
 
 ```{code-cell} ipython3
 left.join(right, left_on="customer_id", right_on="id", how="anti")
+```
+
+## ASOF Join
+
+An ASOF join pairs each row of the left table with the closest eligible row of the right table,
+instead of every matching row. It keeps all rows of the left table, like a left join. A typical
+use is to look up the value that was current at the time of an event, such as the latest price
+at or before each trade.
+
+{py:meth}`~datafusion.dataframe.DataFrame.join_asof` takes the comparison that decides which
+row is closest, and optional equality predicates that both rows must also satisfy.
+
+```{code-cell} ipython3
+from datafusion import col
+
+trades = ctx.from_pydict({"symbol": ["A", "A", "B"], "ts": [4, 9, 5]}, name="trades")
+prices = ctx.from_pydict(
+    {"symbol": ["A", "A", "B"], "ts": [2, 6, 7], "price": [20, 60, 70]},
+    name="prices",
+)
+
+trades.join_asof(
+    prices,
+    col("trades.ts") >= col("prices.ts"),
+    on=col("trades.symbol") == col("prices.symbol"),
+)
+```
+
+When the equality keys have the same name in both tables, pass their names to
+{py:meth}`~datafusion.dataframe.DataFrame.join_asof_using`.
+
+```{code-cell} ipython3
+trades.join_asof_using(prices, "symbol", col("trades.ts") >= col("prices.ts"))
 ```
 
 ## Duplicate Keys
