@@ -885,6 +885,88 @@ def test_join_full_with_drop_duplicate_keys():
     assert result.column(0).to_pylist() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
+@pytest.fixture
+def asof_frames():
+    ctx = SessionContext()
+    trades = ctx.from_pydict(
+        {"symbol": ["A", "A", "B", "C"], "ts": [4, 9, 5, 1]}, name="trades"
+    )
+    prices = ctx.from_pydict(
+        {
+            "symbol": ["A", "A", "B", "B"],
+            "ts": [2, 6, 5, 7],
+            "price": [20, 60, 50, 70],
+        },
+        name="prices",
+    )
+    return trades, prices
+
+
+def test_join_asof(asof_frames):
+    trades, prices = asof_frames
+
+    result = (
+        trades.join_asof(
+            prices,
+            column("trades.ts") >= column("prices.ts"),
+            on=column("trades.symbol") == column("prices.symbol"),
+        )
+        .select(column("trades.symbol"), column("trades.ts"), column("price"))
+        .sort(column("trades.symbol"), column("trades.ts"))
+    )
+
+    # C has no price, so it is kept with a null.
+    assert result.to_pydict() == {
+        "symbol": ["A", "A", "B", "C"],
+        "ts": [4, 9, 5, 1],
+        "price": [20, 60, 50, None],
+    }
+
+
+def test_join_asof_without_on(asof_frames):
+    trades, prices = asof_frames
+
+    result = (
+        trades.join_asof(prices, column("trades.ts") > column("prices.ts"))
+        .select(column("trades.ts"), column("price"))
+        .sort(column("trades.ts"))
+    )
+
+    assert result.to_pydict() == {"ts": [1, 4, 5, 9], "price": [None, 20, 20, 70]}
+
+
+def test_join_asof_using(asof_frames):
+    trades, prices = asof_frames
+
+    by_name = trades.join_asof_using(
+        prices, "symbol", column("trades.ts") >= column("prices.ts")
+    )
+    by_list = trades.join_asof_using(
+        prices, ["symbol"], column("trades.ts") >= column("prices.ts")
+    )
+
+    for joined in (by_name, by_list):
+        result = joined.select(column("trades.ts"), column("price")).sort(
+            column("trades.ts")
+        )
+        assert result.to_pydict() == {
+            "ts": [1, 4, 5, 9],
+            "price": [None, 20, 50, 60],
+        }
+
+
+def test_join_asof_invalid_match_condition(asof_frames):
+    trades, prices = asof_frames
+
+    with pytest.raises(Exception, match=r"(?i)asof"):
+        trades.join_asof(prices, column("trades.ts") == column("prices.ts"))
+
+    with pytest.raises(
+        TypeError, match=r"Use col\(\)/column\(\) or lit\(\)/literal\(\)"
+    ):
+        trades.join_asof(prices, "ts")
+
+
 def test_join_on_invalid_expr():
     ctx = SessionContext()
 

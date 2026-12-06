@@ -864,6 +864,39 @@ impl PyDataFrame {
         Ok(Self::new(df))
     }
 
+    #[pyo3(signature = (right, match_condition, on=None))]
+    fn join_asof(
+        &self,
+        right: PyDataFrame,
+        match_condition: PyExpr,
+        on: Option<PyExpr>,
+    ) -> PyDataFusionResult<Self> {
+        let df = self.df.as_ref().clone().join_asof(
+            right.df.as_ref().clone(),
+            on.map(Into::into),
+            match_condition.into(),
+        )?;
+        Ok(Self::new(df))
+    }
+
+    fn join_asof_using(
+        &self,
+        right: PyDataFrame,
+        using_keys: Vec<PyBackedStr>,
+        match_condition: PyExpr,
+    ) -> PyDataFusionResult<Self> {
+        let using_keys = using_keys
+            .iter()
+            .map(|key| Column::from_name(key.as_ref() as &str))
+            .collect();
+        let df = self.df.as_ref().clone().join_asof_using(
+            right.df.as_ref().clone(),
+            using_keys,
+            match_condition.into(),
+        )?;
+        Ok(Self::new(df))
+    }
+
     /// Print the query plan
     #[pyo3(signature = (
         verbose=false,

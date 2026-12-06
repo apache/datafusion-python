@@ -1230,6 +1230,106 @@ class DataFrame:
         exprs = [ensure_expr(expr) for expr in on_exprs]
         return DataFrame(self.df.join_on(right.df, exprs, how))
 
+    def join_asof(
+        self,
+        right: DataFrame,
+        match_condition: Expr,
+        *,
+        on: Expr | None = None,
+    ) -> DataFrame:
+        """Join each row to the closest eligible row of ``right``.
+
+        Every row of this :py:class:`DataFrame` is kept. It is paired with the
+        row of ``right`` that satisfies ``match_condition`` most closely, or
+        with nulls when no row of ``right`` qualifies.
+
+        Examples:
+            For each trade, find the latest price at or before its timestamp:
+
+            >>> ctx = dfn.SessionContext()
+            >>> trades = ctx.from_pydict(
+            ...     {"symbol": ["A", "A"], "ts": [4, 9]}, name="trades"
+            ... )
+            >>> prices = ctx.from_pydict(
+            ...     {"symbol": ["A", "A"], "ts": [2, 6], "price": [20, 60]},
+            ...     name="prices",
+            ... )
+            >>> trades.join_asof(
+            ...     prices,
+            ...     col("trades.ts") >= col("prices.ts"),
+            ...     on=col("trades.symbol") == col("prices.symbol"),
+            ... ).select(col("trades.ts"), col("price")).sort(
+            ...     col("trades.ts")
+            ... ).to_pydict()
+            {'ts': [4, 9], 'price': [20, 60]}
+
+            Without ``on``, every row of ``right`` is a candidate:
+
+            >>> trades.join_asof(
+            ...     prices, col("trades.ts") > col("prices.ts")
+            ... ).select(col("trades.ts"), col("price")).sort(
+            ...     col("trades.ts")
+            ... ).to_pydict()
+            {'ts': [4, 9], 'price': [20, 60]}
+
+        Args:
+            right: Other DataFrame to join with.
+            match_condition: A single ``<``, ``<=``, ``>`` or ``>=`` comparison
+                whose left side refers to this DataFrame and whose right side
+                refers to ``right``.
+            on: Equality predicates, combined with ``&``, that both rows must
+                satisfy. Rows with a null key never match.
+
+        Returns:
+            DataFrame after join.
+        """
+        on_expr = None if on is None else ensure_expr(on)
+        return DataFrame(
+            self.df.join_asof(right.df, ensure_expr(match_condition), on_expr)
+        )
+
+    def join_asof_using(
+        self,
+        right: DataFrame,
+        using: str | Sequence[str],
+        match_condition: Expr,
+    ) -> DataFrame:
+        """Join each row to the closest eligible row of ``right`` by shared keys.
+
+        This matches rows like :py:meth:`join_asof`, with equality keys given
+        as the names of columns that both DataFrames have.
+
+        Examples:
+            >>> ctx = dfn.SessionContext()
+            >>> trades = ctx.from_pydict(
+            ...     {"symbol": ["A", "A"], "ts": [4, 9]}, name="trades"
+            ... )
+            >>> prices = ctx.from_pydict(
+            ...     {"symbol": ["A", "A"], "ts": [2, 6], "price": [20, 60]},
+            ...     name="prices",
+            ... )
+            >>> trades.join_asof_using(
+            ...     prices, "symbol", col("trades.ts") >= col("prices.ts")
+            ... ).select(col("trades.ts"), col("price")).sort(
+            ...     col("trades.ts")
+            ... ).to_pydict()
+            {'ts': [4, 9], 'price': [20, 60]}
+
+        Args:
+            right: Other DataFrame to join with.
+            using: Name or names of the equality key columns.
+            match_condition: A single ``<``, ``<=``, ``>`` or ``>=`` comparison
+                whose left side refers to this DataFrame and whose right side
+                refers to ``right``.
+
+        Returns:
+            DataFrame after join.
+        """
+        using_keys = [using] if isinstance(using, str) else list(using)
+        return DataFrame(
+            self.df.join_asof_using(right.df, using_keys, ensure_expr(match_condition))
+        )
+
     def explain(
         self,
         verbose: bool = False,
