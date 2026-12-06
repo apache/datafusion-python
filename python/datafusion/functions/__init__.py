@@ -389,6 +389,7 @@ __all__ = [
     "sum",
     "tan",
     "tanh",
+    "timezone",
     "to_char",
     "to_date",
     "to_hex",
@@ -2579,6 +2580,33 @@ def to_date(arg: Expr, *formatters: Expr | str) -> Expr:
         '2021-07-20'
     """
     return Expr(f.to_date(arg.expr, *_unwrap_exprs(coerce_to_expr_list(formatters))))
+
+
+def timezone(zone: str, arg: Expr) -> Expr:
+    """Converts a timestamp to another timezone.
+
+    This is the function form of ``arg AT TIME ZONE zone``. A timestamp with a
+    timezone becomes the wall-clock time in ``zone``, without a timezone. A
+    timestamp without a timezone is read as a wall-clock time in ``zone`` and
+    becomes a timestamp with that timezone.
+
+    Args:
+        zone: Target timezone, such as ``"America/Denver"`` or ``"+05:30"``.
+        arg: The timestamp expression to convert.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"a": ["2024-01-01T12:00:00Z"]})
+        >>> df = df.select(
+        ...     dfn.col("a").cast(pa.timestamp("us", tz="UTC")).alias("a")
+        ... )
+        >>> result = df.select(
+        ...     dfn.functions.timezone("America/Denver", dfn.col("a")).alias("t")
+        ... )
+        >>> str(result.collect_column("t")[0].as_py())
+        '2024-01-01 05:00:00'
+    """
+    return Expr(f.timezone(coerce_to_expr(zone).expr, arg.expr))
 
 
 def to_local_time(*args: Expr) -> Expr:

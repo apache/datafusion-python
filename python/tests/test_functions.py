@@ -1234,6 +1234,31 @@ def test_hash_functions(df):
     assert result.column(10) == result.column(4)  # SHA-512
 
 
+def test_timezone():
+    ctx = SessionContext()
+    wall_clock = pa.array(["2024-01-01T12:00:00"]).cast(pa.timestamp("us"))
+    batch = pa.RecordBatch.from_arrays(
+        [wall_clock.cast(pa.timestamp("us", tz="UTC")), wall_clock],
+        names=["with_tz", "without_tz"],
+    )
+    df = ctx.create_dataframe([[batch]])
+
+    result = df.select(
+        f.timezone("America/Denver", column("with_tz")).alias("wall_clock"),
+        f.timezone("America/Denver", column("without_tz")).alias("instant"),
+    ).collect()[0]
+
+    # An instant becomes the wall-clock time in the zone, without a timezone.
+    assert result.column(0) == pa.array(["2024-01-01T05:00:00"]).cast(
+        pa.timestamp("us")
+    )
+    # A wall-clock time becomes the instant it denotes in the zone.
+    assert result.column(1) == pa.array(
+        [datetime(2024, 1, 1, 19, tzinfo=timezone.utc)],
+        type=pa.timestamp("us", tz="America/Denver"),
+    )
+
+
 def test_temporal_functions(df):
     df = df.select(
         f.date_part("month", column("d")),
