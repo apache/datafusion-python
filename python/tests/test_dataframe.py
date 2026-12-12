@@ -958,13 +958,81 @@ def test_join_asof_using(asof_frames):
 def test_join_asof_invalid_match_condition(asof_frames):
     trades, prices = asof_frames
 
-    with pytest.raises(Exception, match=r"(?i)asof"):
+    with pytest.raises(Exception, match=r"ASOF MATCH_CONDITION requires"):
         trades.join_asof(prices, column("trades.ts") == column("prices.ts"))
 
     with pytest.raises(
         TypeError, match=r"Use col\(\)/column\(\) or lit\(\)/literal\(\)"
     ):
         trades.join_asof(prices, "ts")
+
+
+def test_join_asof_using_coalesces_keys(asof_frames):
+    trades, prices = asof_frames
+    condition = column("trades.ts") >= column("prices.ts")
+
+    coalesced = trades.join_asof_using(prices, "symbol", condition)
+    # The unmatched trade C keeps its symbol, as with join(on=...).
+    assert coalesced.schema().names == ["symbol", "ts", "ts", "price"]
+    assert coalesced.select(column("symbol"), column("price")).sort(
+        column("symbol")
+    ).to_pydict() == {"symbol": ["A", "A", "B", "C"], "price": [20, 60, 50, None]}
+
+    both = trades.join_asof_using(
+        prices, "symbol", condition, coalesce_duplicate_keys=False
+    )
+    assert both.schema().names == ["symbol", "ts", "symbol", "ts", "price"]
+
+
+def test_join_asof_using_two_keys():
+    ctx = SessionContext()
+    trades = ctx.from_pydict(
+        {"symbol": ["A"], "venue": ["X"], "ts": [9]}, name="trades"
+    )
+    prices = ctx.from_pydict(
+        {"symbol": ["A", "A"], "venue": ["X", "Y"], "ts": [2, 6], "price": [20, 60]},
+        name="prices",
+    )
+    condition = column("trades.ts") >= column("prices.ts")
+
+    # Both keys must match, so the later price on venue Y is skipped.
+    assert trades.join_asof_using(prices, ("symbol", "venue"), condition).select(
+        column("price")
+    ).to_pydict() == {"price": [20]}
+    assert trades.join_asof_using(prices, ("symbol",), condition).select(
+        column("price")
+    ).to_pydict() == {"price": [60]}
+
+
+def test_join_asof_reversed_match_condition(asof_frames):
+    trades, prices = asof_frames
+
+    with pytest.raises(
+        Exception,
+        match=r"ASOF MATCH_CONDITION left operand must reference only the left input",
+    ):
+        trades.join_asof(prices, column("prices.ts") <= column("trades.ts"))
+
+
+def test_join_asof_null_key_never_matches():
+    ctx = SessionContext()
+    trades = ctx.from_pydict({"symbol": [None, "A"], "ts": [5, 5]}, name="trades")
+    prices = ctx.from_pydict(
+        {"symbol": [None, "A"], "ts": [1, 1], "price": [10, 20]}, name="prices"
+    )
+
+    result = (
+        trades.join_asof(
+            prices,
+            column("trades.ts") >= column("prices.ts"),
+            on=column("trades.symbol") == column("prices.symbol"),
+        )
+        .select(column("trades.symbol"), column("price"))
+        .sort(column("trades.symbol"))
+    )
+
+    # A null symbol matches nothing, not even a price whose symbol is null.
+    assert result.to_pydict() == {"symbol": ["A", None], "price": [20, None]}
 
 
 def test_join_on_invalid_expr():

@@ -1251,7 +1251,7 @@ class DataFrame:
             ...     {"symbol": ["A", "A"], "ts": [4, 9]}, name="trades"
             ... )
             >>> prices = ctx.from_pydict(
-            ...     {"symbol": ["A", "A"], "ts": [2, 6], "price": [20, 60]},
+            ...     {"symbol": ["A", "B"], "ts": [2, 6], "price": [20, 60]},
             ...     name="prices",
             ... )
             >>> trades.join_asof(
@@ -1261,12 +1261,13 @@ class DataFrame:
             ... ).select(col("trades.ts"), col("price")).sort(
             ...     col("trades.ts")
             ... ).to_pydict()
-            {'ts': [4, 9], 'price': [20, 60]}
+            {'ts': [4, 9], 'price': [20, 20]}
 
-            Without ``on``, every row of ``right`` is a candidate:
+            Without ``on``, every row of ``right`` is a candidate, so the trade at
+            9 matches the price of ``B`` at 6:
 
             >>> trades.join_asof(
-            ...     prices, col("trades.ts") > col("prices.ts")
+            ...     prices, col("trades.ts") >= col("prices.ts")
             ... ).select(col("trades.ts"), col("price")).sort(
             ...     col("trades.ts")
             ... ).to_pydict()
@@ -1293,27 +1294,31 @@ class DataFrame:
         right: DataFrame,
         using: str | Sequence[str],
         match_condition: Expr,
+        *,
+        coalesce_duplicate_keys: bool = True,
     ) -> DataFrame:
         """Join each row to the closest eligible row of ``right`` by shared keys.
 
         This matches rows like :py:meth:`join_asof`, with equality keys given
-        as the names of columns that both DataFrames have.
+        as the names of columns that both DataFrames have. As with
+        :py:meth:`join`, each key comes back as a single column, so a row with
+        no match keeps its key.
 
         Examples:
             >>> ctx = dfn.SessionContext()
             >>> trades = ctx.from_pydict(
-            ...     {"symbol": ["A", "A"], "ts": [4, 9]}, name="trades"
+            ...     {"symbol": ["A", "C"], "ts": [4, 9]}, name="trades"
             ... )
             >>> prices = ctx.from_pydict(
-            ...     {"symbol": ["A", "A"], "ts": [2, 6], "price": [20, 60]},
+            ...     {"symbol": ["A", "B"], "ts": [2, 6], "price": [20, 60]},
             ...     name="prices",
             ... )
             >>> trades.join_asof_using(
             ...     prices, "symbol", col("trades.ts") >= col("prices.ts")
-            ... ).select(col("trades.ts"), col("price")).sort(
+            ... ).select(col("symbol"), col("trades.ts"), col("price")).sort(
             ...     col("trades.ts")
             ... ).to_pydict()
-            {'ts': [4, 9], 'price': [20, 60]}
+            {'symbol': ['A', 'C'], 'ts': [4, 9], 'price': [20, None]}
 
         Args:
             right: Other DataFrame to join with.
@@ -1321,13 +1326,20 @@ class DataFrame:
             match_condition: A single ``<``, ``<=``, ``>`` or ``>=`` comparison
                 whose left side refers to this DataFrame and whose right side
                 refers to ``right``.
+            coalesce_duplicate_keys: When True, return each key in ``using`` as
+                one column instead of one column from each DataFrame.
 
         Returns:
             DataFrame after join.
         """
         using_keys = [using] if isinstance(using, str) else list(using)
         return DataFrame(
-            self.df.join_asof_using(right.df, using_keys, ensure_expr(match_condition))
+            self.df.join_asof_using(
+                right.df,
+                using_keys,
+                ensure_expr(match_condition),
+                coalesce_duplicate_keys,
+            )
         )
 
     def explain(
