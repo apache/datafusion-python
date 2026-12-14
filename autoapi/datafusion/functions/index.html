@@ -7988,11 +7988,11 @@ the options <code class="docutils literal notranslate"><span class="pre">order_b
 timezone becomes the wall-clock time in <code class="docutils literal notranslate"><span class="pre">zone</span></code>, without a timezone. A
 timestamp without a timezone is read as a wall-clock time in <code class="docutils literal notranslate"><span class="pre">zone</span></code> and
 becomes a timestamp with that timezone.</p>
-<p>Any other input, such as a string, is cast to a timestamp with the timezone
-<code class="docutils literal notranslate"><span class="pre">zone</span></code> when the cast succeeds. A string without an offset is read as a
-wall-clock time in <code class="docutils literal notranslate"><span class="pre">zone</span></code>: <code class="docutils literal notranslate"><span class="pre">2024-01-01T12:00:00</span></code> becomes noon in Denver
-(19:00 UTC) for <code class="docutils literal notranslate"><span class="pre">&quot;America/Denver&quot;</span></code>. A string with an offset keeps its
-instant: <code class="docutils literal notranslate"><span class="pre">2024-01-01T12:00:00Z</span></code> stays 12:00 UTC. Both return a
+<p>A string input is cast to a timestamp with the timezone <code class="docutils literal notranslate"><span class="pre">zone</span></code> when the
+cast succeeds. A string without an offset is read as a wall-clock time in
+<code class="docutils literal notranslate"><span class="pre">zone</span></code>: <code class="docutils literal notranslate"><span class="pre">2024-01-01T12:00:00</span></code> becomes noon in Denver (19:00 UTC) for
+<code class="docutils literal notranslate"><span class="pre">&quot;America/Denver&quot;</span></code>. A string with an offset keeps its instant:
+<code class="docutils literal notranslate"><span class="pre">2024-01-01T12:00:00Z</span></code> stays 12:00 UTC. Both return a
 <code class="docutils literal notranslate"><span class="pre">timestamp[ns,</span> <span class="pre">tz=America/Denver]</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
