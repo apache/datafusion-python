@@ -768,7 +768,10 @@ F.left(col("c_phone"), lit(2))                # prefix shortcut
 `current_timestamp`, `date_part`, `date_trunc`, `date_bin`, `extract`,
 `to_timestamp`, `to_timestamp_millis`, `to_timestamp_micros`,
 `to_timestamp_nanos`, `to_timestamp_seconds`, `to_unixtime`, `from_unixtime`,
-`make_date`, `make_time`, `to_date`, `to_time`, `to_local_time`, `date_format`
+`make_date`, `make_time`, `to_date`, `to_time`, `to_local_time`, `timezone`,
+`date_format`
+
+*`timezone` requires datafusion-python 56 or newer.*
 
 **Conditional**: `case`, `when`, `coalesce`, `nullif`, `ifnull`, `nvl`, `nvl2`
 
