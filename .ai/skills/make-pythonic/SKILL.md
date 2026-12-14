@@ -64,6 +64,12 @@ arg, prefer leaving the spark wrapper at `Expr` — Category C
 ("`Expr | str` meaning column name") is unusual in `functions.py` and
 should remain so in `functions.spark`.
 
+Exception: when upstream requires the argument to be a constant
+(Technique 1 below), a column never plans, so no working pyspark call
+passes a column name there. Accept `Expr | str` and read a bare `str` as
+the literal: `format="base64"` is the same as `format=lit("base64")`.
+`to_binary` and `try_to_binary` follow this rule.
+
 ## How to Identify Candidates
 
 The user may specify a scope via `$ARGUMENTS`. If no scope is given or "all" is specified, audit all functions in `python/datafusion/functions/__init__.py` **and** `python/datafusion/functions/spark.py`. When updating a spark-namespace function, apply the compatibility rules from "Scope" above on top of the standard analysis.

@@ -839,6 +839,7 @@ both `functions` and `functions.spark` may behave differently:
 | `concat` | NULL inputs treated as empty | NULL inputs propagate to NULL |
 | `round` | HALF_EVEN (banker's) | HALF_UP |
 | `trunc` | Numeric truncation | Date truncation |
+| `encode` | Binary-to-text encoding (`"base64"`, `"hex"`), returns a string | Character set encoding (`"UTF-8"`, `"UTF-16BE"`, ...), returns binary |
 
 Pick the namespace whose semantics match your intent — both stay imported
 side by side; `enable_spark_functions()` only affects SQL.
