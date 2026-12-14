@@ -450,6 +450,50 @@ impl PyDataFrame {
     }
 }
 
+/// Replaces each pair of `keys` columns that a join returns from both inputs
+/// with one column, `coalesce(left, right)`, named after the key. Used by
+/// `join` and `join_asof_using`, so both return the same key columns.
+fn coalesce_join_keys(df: DataFrame, keys: &[&str]) -> datafusion::error::Result<DataFrame> {
+    let fields_to_coalesce = keys
+        .iter()
+        .map(|name| {
+            let qualified_fields = df
+                .logical_plan()
+                .schema()
+                .qualified_fields_with_unqualified_name(name);
+            (*name, qualified_fields)
+        })
+        .filter(|(_, fields)| fields.len() == 2)
+        .collect::<Vec<_>>();
+
+    let expr: Vec<Expr> = df
+        .logical_plan()
+        .schema()
+        .fields()
+        .into_iter()
+        .enumerate()
+        .map(|(idx, _)| df.logical_plan().schema().qualified_field(idx))
+        .filter_map(|(qualifier, field)| {
+            if let Some((key_name, qualified_fields)) = fields_to_coalesce
+                .iter()
+                .find(|(_, qf)| qf.contains(&(qualifier, field)))
+            {
+                // Only add the coalesce expression once (when we encounter the first field)
+                // Skip the second field (it's already included in to coalesce)
+                if (qualifier, field) == qualified_fields[0] {
+                    let left_col = Expr::Column(Column::from(qualified_fields[0]));
+                    let right_col = Expr::Column(Column::from(qualified_fields[1]));
+                    return Some(coalesce(vec![left_col, right_col]).alias(*key_name));
+                }
+                None
+            } else {
+                Some(Expr::Column(Column::from((qualifier, field))))
+            }
+        })
+        .collect();
+    df.select(expr)
+}
+
 /// Synchronous wrapper around partitioned [`SendableRecordBatchStream`]s used
 /// for the `__arrow_c_stream__` implementation.
 ///
@@ -791,45 +835,7 @@ impl PyDataFrame {
                 .filter(|(l, r)| l == r)
                 .map(|(key, _)| *key)
                 .collect::<Vec<_>>();
-
-            let fields_to_coalesce = mutual_keys
-                .iter()
-                .map(|name| {
-                    let qualified_fields = df
-                        .logical_plan()
-                        .schema()
-                        .qualified_fields_with_unqualified_name(name);
-                    (*name, qualified_fields)
-                })
-                .filter(|(_, fields)| fields.len() == 2)
-                .collect::<Vec<_>>();
-
-            let expr: Vec<Expr> = df
-                .logical_plan()
-                .schema()
-                .fields()
-                .into_iter()
-                .enumerate()
-                .map(|(idx, _)| df.logical_plan().schema().qualified_field(idx))
-                .filter_map(|(qualifier, field)| {
-                    if let Some((key_name, qualified_fields)) = fields_to_coalesce
-                        .iter()
-                        .find(|(_, qf)| qf.contains(&(qualifier, field)))
-                    {
-                        // Only add the coalesce expression once (when we encounter the first field)
-                        // Skip the second field (it's already included in to coalesce)
-                        if (qualifier, field) == qualified_fields[0] {
-                            let left_col = Expr::Column(Column::from(qualified_fields[0]));
-                            let right_col = Expr::Column(Column::from(qualified_fields[1]));
-                            return Some(coalesce(vec![left_col, right_col]).alias(*key_name));
-                        }
-                        None
-                    } else {
-                        Some(Expr::Column(Column::from((qualifier, field))))
-                    }
-                })
-                .collect();
-            df = df.select(expr)?;
+            df = coalesce_join_keys(df, &mutual_keys)?;
         }
 
         Ok(Self::new(df))
@@ -861,6 +867,40 @@ impl PyDataFrame {
             .as_ref()
             .clone()
             .join_on(right.df.as_ref().clone(), join_type, exprs)?;
+        Ok(Self::new(df))
+    }
+
+    #[pyo3(signature = (right, match_condition, on=None))]
+    fn join_asof(
+        &self,
+        right: PyDataFrame,
+        match_condition: PyExpr,
+        on: Option<PyExpr>,
+    ) -> PyDataFusionResult<Self> {
+        let df = self.df.as_ref().clone().join_asof(
+            right.df.as_ref().clone(),
+            on.map(Into::into),
+            match_condition.into(),
+        )?;
+        Ok(Self::new(df))
+    }
+
+    fn join_asof_using(
+        &self,
+        right: PyDataFrame,
+        using_keys: Vec<PyBackedStr>,
+        match_condition: PyExpr,
+        coalesce_keys: bool,
+    ) -> PyDataFusionResult<Self> {
+        let keys = using_keys.iter().map(|s| s.as_ref()).collect::<Vec<&str>>();
+        let mut df = self.df.as_ref().clone().join_asof_using(
+            right.df.as_ref().clone(),
+            keys.iter().map(|key| Column::from_name(*key)).collect(),
+            match_condition.into(),
+        )?;
+        if coalesce_keys {
+            df = coalesce_join_keys(df, &keys)?;
+        }
         Ok(Self::new(df))
     }
 

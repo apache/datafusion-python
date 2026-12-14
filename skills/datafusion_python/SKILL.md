@@ -167,7 +167,22 @@ df1.join(df2, on="key", how="semi")
 
 # Anti join: keep rows from left where NO match exists in right (like NOT EXISTS)
 df1.join(df2, on="key", how="anti")
+
+# ASOF join: pair each left row with the closest eligible right row.
+# col("trades.ts") resolves only for frames registered under those names.
+ctx.register_parquet("trades", "trades.parquet")
+ctx.register_parquet("prices", "prices.parquet")
+trades = ctx.table("trades")
+prices = ctx.table("prices")
+trades.join_asof(
+    prices,
+    col("trades.ts") >= col("prices.ts"),
+    on=col("trades.symbol") == col("prices.symbol"),
+)
+trades.join_asof_using(prices, "symbol", col("trades.ts") >= col("prices.ts"))
 ```
+
+*`join_asof` and `join_asof_using` require datafusion-python 56 or newer.*
 
 Join types: `"inner"`, `"left"`, `"right"`, `"full"`, `"semi"`, `"anti"`.
 
