@@ -862,13 +862,43 @@ class Expr:  # noqa: PLW1641
             rhs = Expr.literal(rhs)
         return Expr(self.expr.__lt__(rhs.expr))
 
+    def __rsub__(self, lhs: Any) -> Expr:
+        """Reflected subtraction operator, for ``lhs - self``.
+
+        Examples:
+            >>> ctx = dfn.SessionContext()
+            >>> df = ctx.from_pydict({"a": [2, 4]})
+            >>> df.select((10 - col("a")).alias("r")).to_pydict()
+            {'r': [8, 6]}
+        """
+        return Expr.literal(lhs) - self
+
+    def __rtruediv__(self, lhs: Any) -> Expr:
+        """Reflected division operator, for ``lhs / self``.
+
+        Examples:
+            >>> ctx = dfn.SessionContext()
+            >>> df = ctx.from_pydict({"a": [2, 4]})
+            >>> df.select((20 / col("a")).alias("r")).to_pydict()
+            {'r': [10, 5]}
+        """
+        return Expr.literal(lhs) / self
+
+    def __rmod__(self, lhs: Any) -> Expr:
+        """Reflected modulo operator, for ``lhs % self``.
+
+        Examples:
+            >>> ctx = dfn.SessionContext()
+            >>> df = ctx.from_pydict({"a": [3, 4]})
+            >>> df.select((10 % col("a")).alias("r")).to_pydict()
+            {'r': [1, 2]}
+        """
+        return Expr.literal(lhs) % self
+
     __radd__ = __add__
     __rand__ = __and__
-    __rmod__ = __mod__
     __rmul__ = __mul__
     __ror__ = __or__
-    __rsub__ = __sub__
-    __rtruediv__ = __truediv__
 
     @staticmethod
     def literal(value: Any) -> Expr:

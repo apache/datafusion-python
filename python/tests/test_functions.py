@@ -101,7 +101,12 @@ def test_literal(df):
 def test_lit_arith(df):
     """Test literals with arithmetic operations"""
     df = df.select(
-        literal(1) + column("b"), f.concat(column("a").cast(pa.string()), literal("!"))
+        literal(1) + column("b"),
+        f.concat(column("a").cast(pa.string()), literal("!")),
+        # A plain Python number on the left goes through the reflected operators
+        10 - column("b"),
+        60 / column("b"),
+        10 % column("b"),
     )
     result = df.collect()
     assert len(result) == 1
@@ -111,6 +116,9 @@ def test_lit_arith(df):
     assert result.column(1) == pa.array(
         ["Hello!", "World!", "!!"], type=pa.string_view()
     )
+    assert result.column(2) == pa.array([6, 5, 4])
+    assert result.column(3) == pa.array([15, 12, 10])
+    assert result.column(4) == pa.array([2, 0, 4])
 
 
 def test_math_functions():
