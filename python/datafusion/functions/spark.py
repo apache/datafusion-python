@@ -479,9 +479,10 @@ def stack(n: Expr | int, *cols: Expr) -> Expr:
     """Spark ``stack``: separate ``cols`` into ``n`` rows.
 
     The rows are returned as one list of structs with the fields ``col0``,
-    ``col1`` and so on. Unnest the list to get one row each, as pyspark
-    returns them. ``n`` must be an integer literal. Rows that run out of
-    values are padded with NULLs.
+    ``col1`` and so on. Unnest the list to get one row each, as in pyspark.
+    Each row is still a single struct column, so select its fields to get
+    pyspark's separate columns. ``n`` must be an integer literal. Rows that
+    run out of values are padded with NULLs.
 
     Examples:
         >>> ctx = dfn.SessionContext()
@@ -493,8 +494,14 @@ def stack(n: Expr | int, *cols: Expr) -> Expr:
         ... )
         >>> r.collect_column("v")[0].as_py()
         [{'col0': 1, 'col1': 2}, {'col0': 3, 'col1': None}]
-        >>> r.unnest_columns("v").collect_column("v").to_pylist()
+        >>> rows = r.unnest_columns("v")
+        >>> rows.collect_column("v").to_pylist()
         [{'col0': 1, 'col1': 2}, {'col0': 3, 'col1': None}]
+        >>> rows.select(
+        ...     dfn.col("v")["col0"].alias("col0"),
+        ...     dfn.col("v")["col1"].alias("col1"),
+        ... ).to_pydict()
+        {'col0': [1, 3], 'col1': [2, None]}
     """
     return Expr(_f.stack(_coerce_i32(n).expr, *[c.expr for c in cols]))
 
@@ -1905,13 +1912,15 @@ def to_binary(col: Expr, format: Expr | str | None = None) -> Expr:
 
 
 def try_to_binary(col: Expr, format: Expr | str | None = None) -> Expr:
-    """Spark ``try_to_binary``: like ``to_binary``, but NULL instead of an error.
+    """Spark ``try_to_binary``: like ``to_binary``, but NULL for invalid input.
 
     ``format`` defaults to ``"hex"``. A value that cannot be converted, or a
-    format that is not recognized, gives NULL. As in :py:func:`to_binary`,
-    the format must be a constant and a bare ``str`` is the format itself,
-    not a column name: a column passed as ``format`` fails at planning even
-    when every value in it is a valid format.
+    constant string format that is not recognized, gives NULL. Other invalid
+    arguments still raise an error, such as a non-string format like
+    ``lit(1)``. As in :py:func:`to_binary`, the format must be a constant and
+    a bare ``str`` is the format itself, not a column name. A column passed
+    as ``format`` raises an error when the query runs, even when every value
+    in it is a valid format.
 
     Examples:
         >>> ctx = dfn.SessionContext()

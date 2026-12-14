@@ -64,10 +64,13 @@ arg, prefer leaving the spark wrapper at `Expr` — Category C
 ("`Expr | str` meaning column name") is unusual in `functions.py` and
 should remain so in `functions.spark`.
 
-Exception: when upstream requires the argument to be a constant
-(Technique 1 below), a column never plans, so no working pyspark call
-passes a column name there. Accept `Expr | str` and read a bare `str` as
-the literal: `format="base64"` is the same as `format=lit("base64")`.
+**Constant-argument exception:** when upstream requires the argument to be
+a constant (Technique 1 below), a column is not accepted, even if every row
+contains the same string, so no working pyspark call passes a column name
+there. The error may only surface when the query runs, after a physical plan
+has been built. Accept `Expr | str` and read a bare `str` as the literal:
+`format="base64"` is the same as `format=lit("base64")`. Keep `Expr` in the
+union so that `lit("base64")` stays valid.
 `to_binary` and `try_to_binary` follow this rule.
 
 ## How to Identify Candidates
@@ -120,7 +123,7 @@ let granularity_str = if let ColumnarValue::Scalar(ScalarValue::Utf8(Some(v))) =
 };
 ```
 
-**If you find this pattern:** The argument is **Category B** — accept only the corresponding native Python type (e.g., `str`), not `Expr`. The function will error at runtime with a column expression anyway.
+**If you find this pattern:** The argument is **Category B** — accept only the corresponding native Python type (e.g., `str`), not `Expr`. The function will error at runtime with a column expression anyway. In `functions.spark`, the constant-argument exception under "Scope" applies instead: accept `Expr | str`, so that `lit("hex")` stays valid.
 
 #### Technique 1a: Check `accumulator()` for literal-only enforcement (aggregate functions)
 
@@ -245,6 +248,8 @@ What kind of function is this?
     Is argument rejected at runtime if not a literal?
       (check invoke_with_args for ColumnarValue::Scalar-only match + exec_err!)
         → YES: Category B — accept only native type, no Expr
+               (functions.spark: accept Expr | str, see the
+               constant-argument exception under "Scope")
         → NO: continue below
   Aggregate:
     Is argument rejected at planning time if not a literal?
