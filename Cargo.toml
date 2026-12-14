@@ -66,7 +66,7 @@ cstr = "0.2"
 object_store = { version = "0.14" }
 url = "2"
 log = "0.4.29"
-parking_lot = "0.12"
+parking_lot = "0.13"
 prost-types = "0.14.3"                                                # keep in line with `datafusion-substrait`
 pyo3-build-config = "0.29"
 datafusion-python-util = { path = "crates/util", version = "56.0.0" }
