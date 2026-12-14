@@ -135,7 +135,7 @@ aggregate.
 df.sort("a")                                 # ascending (plain name, preferred)
 df.sort(col("a"))                            # ascending via col()
 df.sort(col("a").sort(ascending=False))      # descending
-df.sort(col("a").sort(nulls_first=False))    # override null placement
+df.sort(col("a").sort(nulls_first=True))     # override null placement (default: nulls last)
 
 df.sort_by("a", "b")                         # ascending-only shortcut
 ```
@@ -145,6 +145,9 @@ plain name strings. A plain expression passed to `sort()` is already treated
 as ascending, so reach for `col(...).sort(...)` only when you need to override
 a default (descending order or null placement). Writing
 `col("a").sort(ascending=True)` is redundant.
+
+*Nulls sort last by default in datafusion-python 55 or newer. On earlier
+versions `sort()` puts nulls first unless you pass `nulls_first=False`.*
 
 For ascending-only sorts with no null-placement override, `df.sort_by(...)` is
 a shorter alias for `df.sort(...)`.
@@ -837,9 +840,10 @@ both `functions` and `functions.spark` may behave differently:
 | Function | Default `functions` | `functions.spark` |
 |---|---|---|
 | `concat` | NULL inputs treated as empty | NULL inputs propagate to NULL |
-| `round` | HALF_EVEN (banker's) | HALF_UP |
 | `trunc` | Numeric truncation | Date truncation |
 | `encode` | Binary-to-text encoding (`"base64"`, `"hex"`), returns a string | Character set encoding (`"UTF-8"`, `"UTF-16BE"`, ...), returns binary |
+
+*`spark.encode` requires datafusion-python 56 or newer.*
 
 Pick the namespace whose semantics match your intent — both stay imported
 side by side; `enable_spark_functions()` only affects SQL.
