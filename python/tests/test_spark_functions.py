@@ -407,6 +407,16 @@ def test_native_literal_coercion(df, native_expr, wrapped_expr, expected):
     assert _val(df, wrapped_expr()) == expected
 
 
+def test_time_trunc_literal_unit_with_same_named_column():
+    """A column named hour must not change how the unit is interpreted."""
+    from datetime import time
+
+    df = SessionContext().from_pydict({"hour": ["minute"]})
+    t = lit(pa.scalar(time(14, 30, 45), type=pa.time64("us")))
+    assert _val(df, spark.time_trunc("hour", t)) == time(14, 0)
+    assert _val(df, spark.time_trunc(lit("hour"), t)) == time(14, 0)
+
+
 def test_native_literal_int32_datetime(df):
     """add_months/date_add/date_sub accept native ints (coerced to int32)."""
     import datetime as dt
