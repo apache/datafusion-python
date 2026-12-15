@@ -28,28 +28,6 @@ with no change to Python code, for example how the session time zone applies
 to comparisons that mix timestamps with and without a time zone, and
 `__HIVE_DEFAULT_PARTITION__` directories now reading as NULL.
 
-### `sort` and `order_by` now order `NULLS LAST` by default
-
-Calling `.sort(...)` on a DataFrame or using the `.order_by(...)` function now
-orders rows with `NULLS LAST` by default, instead of `NULLS FIRST`. This follows
-the same behavior as SQL's `ORDER BY` or the DataFrame's `sort_by(...)`.
-
-To go back to the previous behavior, we need to explicitly specify
-`nulls_first=True`. Example:
-
-```python
-# sort
-df.sort(column("a"), nulls_first=True)
-
-# order by
-expr = f.first_value(column("a")).over(
-    Window(
-        partition_by=partition,
-        order_by=f.order_by(column("b"), nulls_first=True)
-    )
-)
-```
-
 ### `DescribeTable` logical node replaced by `Show`
 
 The `DescribeTable` logical node was replaced by the `Show` node, which
@@ -324,6 +302,28 @@ any call passing it by keyword.
 ```python
 ctx.execute(plan, partitions=0)  # before
 ctx.execute(plan, partition=0)  # after
+```
+
+### `sort` and `order_by` now order `NULLS LAST` by default
+
+Calling `.sort(...)` on a DataFrame or using the `.order_by(...)` function now
+orders rows with `NULLS LAST` by default, instead of `NULLS FIRST`. This follows
+the same behavior as SQL's `ORDER BY` or the DataFrame's `sort_by(...)`.
+
+To go back to the previous behavior, we need to explicitly specify
+`nulls_first=True`. Example:
+
+```python
+# sort
+df.sort(column("a"), nulls_first=True)
+
+# order by
+expr = f.first_value(column("a")).over(
+    Window(
+        partition_by=partition,
+        order_by=f.order_by(column("b"), nulls_first=True)
+    )
+)
 ```
 
 ### More aggregate functions accept `distinct`

@@ -552,26 +552,6 @@ lists the changes in DataFusion itself. Several of them change query results
 with no change to Python code, for example how the session time zone applies
 to comparisons that mix timestamps with and without a time zone, and
 <code class="docutils literal notranslate"><span class="pre">__HIVE_DEFAULT_PARTITION__</span></code> directories now reading as NULL.</p>
-<section id="sort-and-order-by-now-order-nulls-last-by-default">
-<h3><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default<a class="headerlink" href="#sort-and-order-by-now-order-nulls-last-by-default" title="Link to this heading">#</a></h3>
-<p>Calling <code class="docutils literal notranslate"><span class="pre">.sort(...)</span></code> on a DataFrame or using the <code class="docutils literal notranslate"><span class="pre">.order_by(...)</span></code> function now
-orders rows with <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default, instead of <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">FIRST</span></code>. This follows
-the same behavior as SQL’s <code class="docutils literal notranslate"><span class="pre">ORDER</span> <span class="pre">BY</span></code> or the DataFrame’s <code class="docutils literal notranslate"><span class="pre">sort_by(...)</span></code>.</p>
-<p>To go back to the previous behavior, we need to explicitly specify
-<code class="docutils literal notranslate"><span class="pre">nulls_first=True</span></code>. Example:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># sort</span>
-<span class="n">df</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-
-<span class="c1"># order by</span>
-<span class="n">expr</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">first_value</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">))</span><span class="o">.</span><span class="n">over</span><span class="p">(</span>
-    <span class="n">Window</span><span class="p">(</span>
-        <span class="n">partition_by</span><span class="o">=</span><span class="n">partition</span><span class="p">,</span>
-        <span class="n">order_by</span><span class="o">=</span><span class="n">f</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;b&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="p">)</span>
-<span class="p">)</span>
-</pre></div>
-</div>
-</section>
 <section id="describetable-logical-node-replaced-by-show">
 <h3><code class="docutils literal notranslate"><span class="pre">DescribeTable</span></code> logical node replaced by <code class="docutils literal notranslate"><span class="pre">Show</span></code><a class="headerlink" href="#describetable-logical-node-replaced-by-show" title="Link to this heading">#</a></h3>
 <p>The <code class="docutils literal notranslate"><span class="pre">DescribeTable</span></code> logical node was replaced by the <code class="docutils literal notranslate"><span class="pre">Show</span></code> node, which
@@ -814,6 +794,26 @@ stays at the root, because a bundle constructs one rather than merely naming it:
 any call passing it by keyword.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ctx</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">partitions</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># before</span>
 <span class="n">ctx</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">partition</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># after</span>
+</pre></div>
+</div>
+</section>
+<section id="sort-and-order-by-now-order-nulls-last-by-default">
+<h3><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default<a class="headerlink" href="#sort-and-order-by-now-order-nulls-last-by-default" title="Link to this heading">#</a></h3>
+<p>Calling <code class="docutils literal notranslate"><span class="pre">.sort(...)</span></code> on a DataFrame or using the <code class="docutils literal notranslate"><span class="pre">.order_by(...)</span></code> function now
+orders rows with <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default, instead of <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">FIRST</span></code>. This follows
+the same behavior as SQL’s <code class="docutils literal notranslate"><span class="pre">ORDER</span> <span class="pre">BY</span></code> or the DataFrame’s <code class="docutils literal notranslate"><span class="pre">sort_by(...)</span></code>.</p>
+<p>To go back to the previous behavior, we need to explicitly specify
+<code class="docutils literal notranslate"><span class="pre">nulls_first=True</span></code>. Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># sort</span>
+<span class="n">df</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="c1"># order by</span>
+<span class="n">expr</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">first_value</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">))</span><span class="o">.</span><span class="n">over</span><span class="p">(</span>
+    <span class="n">Window</span><span class="p">(</span>
+        <span class="n">partition_by</span><span class="o">=</span><span class="n">partition</span><span class="p">,</span>
+        <span class="n">order_by</span><span class="o">=</span><span class="n">f</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;b&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="p">)</span>
+<span class="p">)</span>
 </pre></div>
 </div>
 </section>
@@ -1173,7 +1173,6 @@ using the specific datafusion project crates.</p>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#datafusion-56-0-0">DataFusion 56.0.0</a><ul class="visible nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sort-and-order-by-now-order-nulls-last-by-default"><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#describetable-logical-node-replaced-by-show"><code class="docutils literal notranslate"><span class="pre">DescribeTable</span></code> logical node replaced by <code class="docutils literal notranslate"><span class="pre">Show</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#map-extract-and-element-at-return-an-empty-list-for-a-missing-key"><code class="docutils literal notranslate"><span class="pre">map_extract</span></code> and <code class="docutils literal notranslate"><span class="pre">element_at</span></code> return an empty list for a missing key</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#csv-null-regex-applies-to-the-data">CSV <code class="docutils literal notranslate"><span class="pre">null_regex</span></code> applies to the data</a></li>
@@ -1186,6 +1185,7 @@ using the specific datafusion project crates.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#extension-codecs-compose-instead-of-replacing">Extension codecs compose instead of replacing</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#capsule-getter-protocols-moved-to-datafusion-extensions">Capsule-getter protocols moved to <code class="docutils literal notranslate"><span class="pre">datafusion.extensions</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sessioncontext-execute-renamed-its-second-parameter"><code class="docutils literal notranslate"><span class="pre">SessionContext.execute</span></code> renamed its second parameter</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sort-and-order-by-now-order-nulls-last-by-default"><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#more-aggregate-functions-accept-distinct">More aggregate functions accept <code class="docutils literal notranslate"><span class="pre">distinct</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#chaining-keeps-options-already-set">Chaining keeps options already set</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#over-keeps-options-set-on-an-aggregate"><code class="docutils literal notranslate"><span class="pre">over()</span></code> keeps options set on an aggregate</a></li>
