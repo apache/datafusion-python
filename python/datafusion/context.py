@@ -576,6 +576,24 @@ class SQLOptions:
         self.options_internal = self.options_internal.with_allow_dml(allow)
         return self
 
+    def with_allow_copy(self, allow: bool = True) -> SQLOptions:
+        """Should ``COPY`` commands be run?
+
+        ``COPY`` is also refused when DML is disabled with
+        :py:meth:`with_allow_dml`.
+
+        Args:
+            allow: Allow ``COPY`` commands to be run.
+
+        Returns:
+            A new :py:class:`SQLOptions` object with the updated setting.
+
+        Examples:
+            >>> options = dfn.SQLOptions().with_allow_copy(True)
+        """
+        self.options_internal = self.options_internal.with_allow_copy(allow)
+        return self
+
     def with_allow_statements(self, allow: bool = True) -> SQLOptions:
         """Should statements such as ``SET VARIABLE`` and ``BEGIN TRANSACTION`` be run?
 
