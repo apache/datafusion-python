@@ -48,7 +48,7 @@ options = (
     .with_delimiter(";") # Use ; as the delimiter instead of ,
     .with_comment("#")  # Skip lines starting with #
     .with_escape("\\")  # Escape character
-    .with_null_regex(r"^(null|NULL|N/A)$")  # Treat these as NULL
+    .with_null_regex(r"^(null|NULL|N/A|)$")  # Treat these and empty fields as NULL
     .with_truncated_rows(True) # Allow rows to have incomplete columns
     .with_file_compression_type("gzip")  # Read gzipped CSV
     .with_file_extension(".gz") # File extension other than .csv

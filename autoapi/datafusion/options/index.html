@@ -582,13 +582,18 @@ selected for data input.</p></li>
 uncompressed.</p></li>
 <li><p><strong>file_sort_order</strong> – Optional sort order of the files as a list of sort
 expressions per file.</p></li>
-<li><p><strong>null_regex</strong> – Optional regex pattern to match null values in the CSV.</p></li>
+<li><p><strong>null_regex</strong> – Optional regex pattern to match null values in the CSV.
+Without it, empty fields are null. With it, only fields that
+match are null. Empty fields and the missing fields of
+truncated rows are then read as <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>, or fail to parse in a
+column that is not a string, unless the pattern also matches
+the empty string, as <code class="docutils literal notranslate"><span class="pre">^(NA|)$</span></code> does.</p></li>
 <li><p><strong>truncated_rows</strong> – Whether to allow truncated rows when parsing. By default
 this is <code class="docutils literal notranslate"><span class="pre">False</span></code> and will error if the CSV rows have different
 lengths. When set to <code class="docutils literal notranslate"><span class="pre">True</span></code>, it will allow records with less than
 the expected number of columns and fill the missing columns with
-nulls. If the record’s schema is not nullable, it will still return
-an error.</p></li>
+nulls, except as noted for <code class="docutils literal notranslate"><span class="pre">null_regex</span></code>. If the record’s schema is
+not nullable, it will still return an error.</p></li>
 </ul>
 </dd>
 </dl>

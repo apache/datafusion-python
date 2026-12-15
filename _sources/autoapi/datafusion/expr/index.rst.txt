@@ -43,6 +43,8 @@ Attributes
    datafusion.expr.AggregateFunction
    datafusion.expr.Alias
    datafusion.expr.Analyze
+   datafusion.expr.AsOfJoin
+   datafusion.expr.AsOfMatch
    datafusion.expr.Between
    datafusion.expr.BinaryExpr
    datafusion.expr.Case
@@ -51,6 +53,7 @@ Attributes
    datafusion.expr.CopyTo
    datafusion.expr.CreateCatalog
    datafusion.expr.CreateCatalogSchema
+   datafusion.expr.CreateExternalCatalog
    datafusion.expr.CreateExternalTable
    datafusion.expr.CreateFunction
    datafusion.expr.CreateFunctionBody
@@ -58,9 +61,9 @@ Attributes
    datafusion.expr.CreateMemoryTable
    datafusion.expr.CreateView
    datafusion.expr.Deallocate
-   datafusion.expr.DescribeTable
    datafusion.expr.Distinct
    datafusion.expr.DmlStatement
+   datafusion.expr.DropCatalog
    datafusion.expr.DropCatalogSchema
    datafusion.expr.DropFunction
    datafusion.expr.DropTable
@@ -93,6 +96,8 @@ Attributes
    datafusion.expr.Like
    datafusion.expr.Limit
    datafusion.expr.Literal
+   datafusion.expr.MaterializedCte
+   datafusion.expr.MaterializedCteScan
    datafusion.expr.Negative
    datafusion.expr.Not
    datafusion.expr.OperateFunctionArg
@@ -105,6 +110,7 @@ Attributes
    datafusion.expr.ScalarSubquery
    datafusion.expr.ScalarVariable
    datafusion.expr.SetVariable
+   datafusion.expr.Show
    datafusion.expr.SimilarTo
    datafusion.expr.Sort
    datafusion.expr.SortKey
@@ -1618,6 +1624,10 @@ Module Contents
 
 .. py:data:: Analyze
 
+.. py:data:: AsOfJoin
+
+.. py:data:: AsOfMatch
+
 .. py:data:: Between
 
 .. py:data:: BinaryExpr
@@ -1634,6 +1644,8 @@ Module Contents
 
 .. py:data:: CreateCatalogSchema
 
+.. py:data:: CreateExternalCatalog
+
 .. py:data:: CreateExternalTable
 
 .. py:data:: CreateFunction
@@ -1648,11 +1660,11 @@ Module Contents
 
 .. py:data:: Deallocate
 
-.. py:data:: DescribeTable
-
 .. py:data:: Distinct
 
 .. py:data:: DmlStatement
+
+.. py:data:: DropCatalog
 
 .. py:data:: DropCatalogSchema
 
@@ -1720,6 +1732,10 @@ Module Contents
 
 .. py:data:: Literal
 
+.. py:data:: MaterializedCte
+
+.. py:data:: MaterializedCteScan
+
 .. py:data:: Negative
 
 .. py:data:: Not
@@ -1743,6 +1759,8 @@ Module Contents
 .. py:data:: ScalarVariable
 
 .. py:data:: SetVariable
+
+.. py:data:: Show
 
 .. py:data:: SimilarTo
 

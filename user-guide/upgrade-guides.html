@@ -546,23 +546,97 @@
 <h1>Upgrade Guides<a class="headerlink" href="#upgrade-guides" title="Link to this heading">#</a></h1>
 <section id="datafusion-56-0-0">
 <h2>DataFusion 56.0.0<a class="headerlink" href="#datafusion-56-0-0" title="Link to this heading">#</a></h2>
-<section id="sort-and-order-by-now-order-nulls-last-by-default">
-<h3><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default<a class="headerlink" href="#sort-and-order-by-now-order-nulls-last-by-default" title="Link to this heading">#</a></h3>
-<p>Calling <code class="docutils literal notranslate"><span class="pre">.sort(...)</span></code> on a DataFrame or using the <code class="docutils literal notranslate"><span class="pre">.order_by(...)</span></code> function now
-orders rows with <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default, instead of <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">FIRST</span></code>. This follows
-the same behavior as SQL’s <code class="docutils literal notranslate"><span class="pre">ORDER</span> <span class="pre">BY</span></code> or the DataFrame’s <code class="docutils literal notranslate"><span class="pre">sort_by(...)</span></code>.</p>
-<p>To go back to the previous behavior, we need to explicitly specify
-<code class="docutils literal notranslate"><span class="pre">nulls_first=True</span></code>. Example:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># sort</span>
-<span class="n">df</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<p>The upstream
+<a class="reference external" href="https://datafusion.apache.org/versions/56.0.0/library-user-guide/upgrading/56.0.0.html">DataFusion 56.0.0 upgrade guide</a>
+lists the changes in DataFusion itself. Several of them change query results
+with no change to Python code, for example how the session time zone applies
+to comparisons that mix timestamps with and without a time zone, and
+<code class="docutils literal notranslate"><span class="pre">__HIVE_DEFAULT_PARTITION__</span></code> directories now reading as NULL.</p>
+<section id="describetable-logical-node-replaced-by-show">
+<h3><code class="docutils literal notranslate"><span class="pre">DescribeTable</span></code> logical node replaced by <code class="docutils literal notranslate"><span class="pre">Show</span></code><a class="headerlink" href="#describetable-logical-node-replaced-by-show" title="Link to this heading">#</a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">DescribeTable</span></code> logical node was replaced by the <code class="docutils literal notranslate"><span class="pre">Show</span></code> node, which
+processes <code class="docutils literal notranslate"><span class="pre">DESCRIBE</span></code>, <code class="docutils literal notranslate"><span class="pre">SHOW</span> <span class="pre">TABLES</span></code>, <code class="docutils literal notranslate"><span class="pre">SHOW</span> <span class="pre">COLUMNS</span></code>, <code class="docutils literal notranslate"><span class="pre">SHOW</span> <span class="pre">CREATE</span> <span class="pre">TABLE</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SHOW</span> <span class="pre">FUNCTIONS</span></code>, and <code class="docutils literal notranslate"><span class="pre">SHOW</span> <span class="pre">&lt;variable&gt;</span></code>. Use the <code class="docutils literal notranslate"><span class="pre">Show.kind()</span></code> method to
+determine the type. Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">plan</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">&quot;describe foo&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">logical_plan</span><span class="p">()</span><span class="o">.</span><span class="n">to_variant</span><span class="p">()</span>
+<span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">Show</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">kind</span><span class="p">()</span>  <span class="c1"># &quot;columns&quot;</span>
 
-<span class="c1"># order by</span>
-<span class="n">expr</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">first_value</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">))</span><span class="o">.</span><span class="n">over</span><span class="p">(</span>
-    <span class="n">Window</span><span class="p">(</span>
-        <span class="n">partition_by</span><span class="o">=</span><span class="n">partition</span><span class="p">,</span>
-        <span class="n">order_by</span><span class="o">=</span><span class="n">f</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;b&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="p">)</span>
-<span class="p">)</span>
+<span class="n">plan</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">&quot;describe select a from foo&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">logical_plan</span><span class="p">()</span><span class="o">.</span><span class="n">to_variant</span><span class="p">()</span>
+<span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">Show</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">kind</span><span class="p">()</span>  <span class="c1"># &quot;describe&quot;</span>
+
+<span class="n">plan</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">&quot;show tables&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">logical_plan</span><span class="p">()</span><span class="o">.</span><span class="n">to_variant</span><span class="p">()</span>
+<span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">Show</span><span class="p">)</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">kind</span><span class="p">()</span>  <span class="c1"># &quot;tables&quot;</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">DescribeTable.schema()</span></code> returned the schema of the described table. For
+<code class="docutils literal notranslate"><span class="pre">DESCRIBE</span> <span class="pre">&lt;table&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">Show.schema()</span></code> returns <code class="docutils literal notranslate"><span class="pre">None</span></code> because the plan no longer
+carries that schema, so read it from the table instead. For
+<code class="docutils literal notranslate"><span class="pre">DESCRIBE</span> <span class="pre">&lt;query&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">Show.schema()</span></code> still returns the schema of the query.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">plan</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">&quot;describe foo&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">logical_plan</span><span class="p">()</span><span class="o">.</span><span class="n">to_variant</span><span class="p">()</span>
+<span class="n">plan</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span>  <span class="c1"># before: schema of foo; after: None</span>
+<span class="n">ctx</span><span class="o">.</span><span class="n">table</span><span class="p">(</span><span class="s2">&quot;foo&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span>  <span class="c1"># schema of foo, before and after</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">SHOW</span></code> statements used to plan as ordinary queries over
+<code class="docutils literal notranslate"><span class="pre">information_schema</span></code>, so <code class="docutils literal notranslate"><span class="pre">to_variant()</span></code> returned a query plan for them. They
+now return a <code class="docutils literal notranslate"><span class="pre">Show</span></code> node with no inputs.</p>
+</section>
+<section id="map-extract-and-element-at-return-an-empty-list-for-a-missing-key">
+<h3><code class="docutils literal notranslate"><span class="pre">map_extract</span></code> and <code class="docutils literal notranslate"><span class="pre">element_at</span></code> return an empty list for a missing key<a class="headerlink" href="#map-extract-and-element-at-return-an-empty-list-for-a-missing-key" title="Link to this heading">#</a></h3>
+<p><a class="reference internal" href="../autoapi/datafusion/functions/index.html#datafusion.functions.map_extract" title="datafusion.functions.map_extract"><code class="xref py py-func docutils literal notranslate"><span class="pre">map_extract()</span></code></a> and its alias
+<a class="reference internal" href="../autoapi/datafusion/functions/index.html#datafusion.functions.element_at" title="datafusion.functions.element_at"><code class="xref py py-func docutils literal notranslate"><span class="pre">element_at()</span></code></a> now return <code class="docutils literal notranslate"><span class="pre">[]</span></code> instead of
+<code class="docutils literal notranslate"><span class="pre">[None]</span></code> when the key is absent.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">f</span><span class="o">.</span><span class="n">map_extract</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;m&quot;</span><span class="p">),</span> <span class="n">lit</span><span class="p">(</span><span class="s2">&quot;missing&quot;</span><span class="p">))</span>  <span class="c1"># before: [None]; after: []</span>
+</pre></div>
+</div>
+</section>
+<section id="csv-null-regex-applies-to-the-data">
+<h3>CSV <code class="docutils literal notranslate"><span class="pre">null_regex</span></code> applies to the data<a class="headerlink" href="#csv-null-regex-applies-to-the-data" title="Link to this heading">#</a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">null_regex</span></code> option of <a class="reference internal" href="../autoapi/datafusion/options/index.html#datafusion.options.CsvReadOptions" title="datafusion.options.CsvReadOptions"><code class="xref py py-class docutils literal notranslate"><span class="pre">CsvReadOptions</span></code></a> used
+to apply only while inferring the schema. It now also decides which fields are
+read as null. Fields that match the pattern are read as null, where they used
+to come back as the literal text, or fail to parse in a numeric column. Fields
+that do not match are read as values, and that includes empty fields, which
+used to be read as null. In a column that is not a string, such an empty field
+now fails to parse. The missing fields of rows allowed by <code class="docutils literal notranslate"><span class="pre">truncated_rows</span></code> are
+read the same way. To keep empty and missing fields null, add an empty
+alternative to the pattern:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">CsvReadOptions</span><span class="p">()</span><span class="o">.</span><span class="n">with_null_regex</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;^(null|NULL|N/A)$&quot;</span><span class="p">)</span>  <span class="c1"># empty fields read as &quot;&quot;</span>
+<span class="n">CsvReadOptions</span><span class="p">()</span><span class="o">.</span><span class="n">with_null_regex</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;^(null|NULL|N/A|)$&quot;</span><span class="p">)</span>  <span class="c1"># empty fields read as null</span>
+</pre></div>
+</div>
+</section>
+<section id="session-time-zone-values-are-validated">
+<h3>Session time zone values are validated<a class="headerlink" href="#session-time-zone-values-are-validated" title="Link to this heading">#</a></h3>
+<p>Setting <code class="docutils literal notranslate"><span class="pre">datafusion.execution.time_zone</span></code> or
+<code class="docutils literal notranslate"><span class="pre">datafusion.execution.parquet.coerce_int96_tz</span></code> to a value that is not a valid
+time zone now raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when it is set, through either SQL <code class="docutils literal notranslate"><span class="pre">SET</span></code> or
+<a class="reference internal" href="../autoapi/datafusion/context/index.html#datafusion.context.SessionConfig.set" title="datafusion.context.SessionConfig.set"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set()</span></code></a>. Use a time zone name such as
+<code class="docutils literal notranslate"><span class="pre">'America/New_York'</span></code> or an offset such as <code class="docutils literal notranslate"><span class="pre">'+05:00'</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ctx</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">&quot;SET TIME ZONE = 1&quot;</span><span class="p">)</span>  <span class="c1"># before: accepted; after: ValueError</span>
+<span class="n">ctx</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">&quot;SET TIME ZONE = &#39;UTC&#39;&quot;</span><span class="p">)</span>  <span class="c1"># accepted, before and after</span>
+</pre></div>
+</div>
+</section>
+<section id="parquet-writer-settings-are-validated">
+<h3>Parquet writer settings are validated<a class="headerlink" href="#parquet-writer-settings-are-validated" title="Link to this heading">#</a></h3>
+<p>Setting <code class="docutils literal notranslate"><span class="pre">datafusion.execution.parquet.compression</span></code>,
+<code class="docutils literal notranslate"><span class="pre">datafusion.execution.parquet.statistics_enabled</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">datafusion.execution.parquet.encoding</span></code> to a value DataFusion does not
+recognize now raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when it is set, through either SQL <code class="docutils literal notranslate"><span class="pre">SET</span></code> or
+<a class="reference internal" href="../autoapi/datafusion/context/index.html#datafusion.context.SessionConfig.set" title="datafusion.context.SessionConfig.set"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set()</span></code></a>. These values used to be
+accepted when they were set.</p>
+<p><a class="reference internal" href="../autoapi/datafusion/dataframe/index.html#datafusion.dataframe.ParquetWriterOptions" title="datafusion.dataframe.ParquetWriterOptions"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParquetWriterOptions</span></code></a> checks the same settings,
+and <code class="docutils literal notranslate"><span class="pre">writer_version</span></code>, before anything is written. An unrecognized value raises
+a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from
+<a class="reference internal" href="../autoapi/datafusion/dataframe/index.html#datafusion.dataframe.DataFrame.write_parquet_with_options" title="datafusion.dataframe.DataFrame.write_parquet_with_options"><code class="xref py py-meth docutils literal notranslate"><span class="pre">write_parquet_with_options()</span></code></a>. An
+unrecognized <code class="docutils literal notranslate"><span class="pre">statistics_enabled</span></code> used to be replaced with <code class="docutils literal notranslate"><span class="pre">&quot;page&quot;</span></code> without an
+error, and an unrecognized <code class="docutils literal notranslate"><span class="pre">writer_version</span></code> used to raise a <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">options</span> <span class="o">=</span> <span class="n">ParquetWriterOptions</span><span class="p">(</span><span class="n">statistics_enabled</span><span class="o">=</span><span class="s2">&quot;pages&quot;</span><span class="p">)</span>
+<span class="n">df</span><span class="o">.</span><span class="n">write_parquet_with_options</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>  <span class="c1"># before: page statistics; after: ValueError</span>
 </pre></div>
 </div>
 </section>
@@ -720,6 +794,26 @@ stays at the root, because a bundle constructs one rather than merely naming it:
 any call passing it by keyword.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ctx</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">partitions</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># before</span>
 <span class="n">ctx</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">plan</span><span class="p">,</span> <span class="n">partition</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># after</span>
+</pre></div>
+</div>
+</section>
+<section id="sort-and-order-by-now-order-nulls-last-by-default">
+<h3><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default<a class="headerlink" href="#sort-and-order-by-now-order-nulls-last-by-default" title="Link to this heading">#</a></h3>
+<p>Calling <code class="docutils literal notranslate"><span class="pre">.sort(...)</span></code> on a DataFrame or using the <code class="docutils literal notranslate"><span class="pre">.order_by(...)</span></code> function now
+orders rows with <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default, instead of <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">FIRST</span></code>. This follows
+the same behavior as SQL’s <code class="docutils literal notranslate"><span class="pre">ORDER</span> <span class="pre">BY</span></code> or the DataFrame’s <code class="docutils literal notranslate"><span class="pre">sort_by(...)</span></code>.</p>
+<p>To go back to the previous behavior, we need to explicitly specify
+<code class="docutils literal notranslate"><span class="pre">nulls_first=True</span></code>. Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># sort</span>
+<span class="n">df</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="c1"># order by</span>
+<span class="n">expr</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">first_value</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">))</span><span class="o">.</span><span class="n">over</span><span class="p">(</span>
+    <span class="n">Window</span><span class="p">(</span>
+        <span class="n">partition_by</span><span class="o">=</span><span class="n">partition</span><span class="p">,</span>
+        <span class="n">order_by</span><span class="o">=</span><span class="n">f</span><span class="o">.</span><span class="n">order_by</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">&quot;b&quot;</span><span class="p">),</span> <span class="n">nulls_first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="p">)</span>
+<span class="p">)</span>
 </pre></div>
 </div>
 </section>
@@ -1079,7 +1173,11 @@ using the specific datafusion project crates.</p>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#datafusion-56-0-0">DataFusion 56.0.0</a><ul class="visible nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sort-and-order-by-now-order-nulls-last-by-default"><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#describetable-logical-node-replaced-by-show"><code class="docutils literal notranslate"><span class="pre">DescribeTable</span></code> logical node replaced by <code class="docutils literal notranslate"><span class="pre">Show</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#map-extract-and-element-at-return-an-empty-list-for-a-missing-key"><code class="docutils literal notranslate"><span class="pre">map_extract</span></code> and <code class="docutils literal notranslate"><span class="pre">element_at</span></code> return an empty list for a missing key</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#csv-null-regex-applies-to-the-data">CSV <code class="docutils literal notranslate"><span class="pre">null_regex</span></code> applies to the data</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#session-time-zone-values-are-validated">Session time zone values are validated</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parquet-writer-settings-are-validated">Parquet writer settings are validated</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#datafusion-55-0-0">DataFusion 55.0.0</a><ul class="visible nav section-nav flex-column">
@@ -1087,6 +1185,7 @@ using the specific datafusion project crates.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#extension-codecs-compose-instead-of-replacing">Extension codecs compose instead of replacing</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#capsule-getter-protocols-moved-to-datafusion-extensions">Capsule-getter protocols moved to <code class="docutils literal notranslate"><span class="pre">datafusion.extensions</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sessioncontext-execute-renamed-its-second-parameter"><code class="docutils literal notranslate"><span class="pre">SessionContext.execute</span></code> renamed its second parameter</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sort-and-order-by-now-order-nulls-last-by-default"><code class="docutils literal notranslate"><span class="pre">sort</span></code> and <code class="docutils literal notranslate"><span class="pre">order_by</span></code> now order <code class="docutils literal notranslate"><span class="pre">NULLS</span> <span class="pre">LAST</span></code> by default</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#more-aggregate-functions-accept-distinct">More aggregate functions accept <code class="docutils literal notranslate"><span class="pre">distinct</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#chaining-keeps-options-already-set">Chaining keeps options already set</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#over-keeps-options-set-on-an-aggregate"><code class="docutils literal notranslate"><span class="pre">over()</span></code> keeps options set on an aggregate</a></li>
