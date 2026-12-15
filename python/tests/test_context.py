@@ -1686,6 +1686,20 @@ def test_sql_with_options_no_dml(ctx):
         ctx.sql_with_options(sql, options=options)
 
 
+def test_sql_with_options_no_copy(ctx, tmp_path):
+    ctx.sql("create table t_copy (a int, b int)").collect()
+
+    options = SQLOptions().with_allow_copy(allow=False)
+
+    copy_sql = f"copy (select * from t_copy) to '{tmp_path.joinpath('out.parquet')}'"
+    with pytest.raises(Exception, match="COPY not supported"):
+        ctx.sql_with_options(copy_sql, options=options)
+
+    # Disabling COPY must not disable the rest of DML.
+    ctx.sql_with_options("insert into t_copy values (1, 2)", options=options).collect()
+    assert ctx.sql("select count(*) from t_copy").collect()[0].column(0)[0].as_py() == 1
+
+
 def test_sql_with_options_no_statements(ctx):
     sql = "SET time zone = 'UTC';"
     ctx.sql(sql)

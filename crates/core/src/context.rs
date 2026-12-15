@@ -395,6 +395,11 @@ impl PySQLOptions {
         Self::from(self.options.with_allow_dml(allow))
     }
 
+    /// Should `COPY` commands be run? Defaults to `true`.
+    fn with_allow_copy(&self, allow: bool) -> Self {
+        Self::from(self.options.with_allow_copy(allow))
+    }
+
     /// Should Statements such as (e.g. `SET VARIABLE and `BEGIN TRANSACTION` ...`) be run?. Defaults to `true`
     pub fn with_allow_statements(&self, allow: bool) -> Self {
         Self::from(self.options.with_allow_statements(allow))
