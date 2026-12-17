@@ -21,7 +21,7 @@ use std::ptr::NonNull;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use arrow::array::RecordBatchReader;
+use arrow::array::{ArrayData, RecordBatchReader, make_array};
 use arrow::ffi_stream::RecordBatchStreamReader;
 use arrow::pyarrow::FromPyArrow;
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef};
@@ -89,6 +89,7 @@ use crate::errors::{
 use crate::expr::PyExpr;
 use crate::expr::sort_expr::PySortExpr;
 use crate::options::PyCsvReadOptions;
+use crate::parquet_files::ParquetFilesTable;
 use crate::physical_plan::PyExecutionPlan;
 use crate::record_batch::PyRecordBatchStream;
 use crate::sql::logical::PyLogicalPlan;
@@ -552,6 +553,40 @@ impl PySessionContext {
             .with_listing_options(options)
             .with_schema(resolved_schema);
         let table = ListingTable::try_new(config)?;
+        self.ctx.register_table(name, Arc::new(table))?;
+        Ok(())
+    }
+
+    /// Register a Parquet table over an explicit list of files, each with its
+    /// partition values. `sizes` holds one entry per path and
+    /// `partition_values` one array per partition column, with one value per
+    /// path.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (name, paths, sizes, table_partition_cols, partition_values, schema=None))]
+    pub fn register_parquet_files(
+        &self,
+        name: &str,
+        paths: Vec<String>,
+        sizes: Vec<Option<u64>>,
+        table_partition_cols: Vec<(String, PyArrowType<DataType>)>,
+        partition_values: Vec<PyArrowType<ArrayData>>,
+        schema: Option<PyArrowType<Schema>>,
+        py: Python,
+    ) -> PyDataFusionResult<()> {
+        let partition_values = partition_values
+            .into_iter()
+            .map(|values| make_array(values.0))
+            .collect();
+        let state = self.ctx.state();
+        let table = ParquetFilesTable::try_new(
+            &state,
+            paths,
+            sizes,
+            convert_partition_cols(table_partition_cols),
+            partition_values,
+            schema.map(|schema| Arc::new(schema.0)),
+        );
+        let table = wait_for_future(py, table)??;
         self.ctx.register_table(name, Arc::new(table))?;
         Ok(())
     }
