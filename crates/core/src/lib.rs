@@ -40,6 +40,7 @@ pub mod expr;
 mod functions;
 pub mod metrics;
 mod options;
+mod parquet_files;
 pub mod physical_plan;
 mod pyarrow_filter_expression;
 pub mod pyarrow_util;
