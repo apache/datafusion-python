@@ -875,10 +875,27 @@ class SessionContext:
         Args:
             partitions: :py:class:`pa.RecordBatch` partitions to register.
             name: Resultant dataframe name.
-            schema: Schema for the partitions.
+            schema: Schema for the partitions. If omitted, the schema of the
+                first record batch is used.
 
         Returns:
-            DataFrame representation of the SQL query.
+            DataFrame representation of the partitions.
+
+        Raises:
+            ValueError: If ``schema`` is omitted and no partition contains a
+                record batch.
+
+        Examples:
+            >>> ctx = dfn.SessionContext()
+            >>> batch = pa.RecordBatch.from_pydict({"a": [1, 2, 3]})
+            >>> ctx.create_dataframe([[batch]]).to_pydict()
+            {'a': [1, 2, 3]}
+
+            Pass ``schema`` when there are no record batches:
+
+            >>> schema = pa.schema([("a", pa.int64())])
+            >>> ctx.create_dataframe([[]], schema=schema).count()
+            0
         """
         return DataFrame(self.ctx.create_dataframe(partitions, name, schema))
 
