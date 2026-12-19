@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "datafusion-ffi-example"
-version = "56.0.0"
+version = "57.0.0"
 dependencies = [
  "arrow",
  "arrow-array",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "datafusion-ffi-query-planner-example"
-version = "56.0.0"
+version = "57.0.0"
 dependencies = [
  "async-trait",
  "datafusion",
@@ -1653,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "datafusion-python"
-version = "56.0.0"
+version = "57.0.0"
 dependencies = [
  "arrow",
  "arrow-select",
@@ -1685,7 +1685,7 @@ dependencies = [
 
 [[package]]
 name = "datafusion-python-util"
-version = "56.0.0"
+version = "57.0.0"
 dependencies = [
  "arrow",
  "datafusion",
