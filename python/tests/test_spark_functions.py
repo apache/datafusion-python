@@ -273,6 +273,24 @@ def test_round_half_up():
     assert _val(df, spark.round(lit(2.5), lit(0))) == 3.0
 
 
+def test_bround_matches_spark_sql():
+    ctx = SessionContext()
+    ctx.enable_spark_functions()
+    df = ctx.sql(
+        "SELECT CAST(v AS DECIMAL(5, 2)) AS v "
+        "FROM (VALUES (2.50), (3.50), (-2.50), (1.25), (1.35), (15.00), (NULL)) AS t(v)"
+    )
+    actual = df.select(
+        spark.bround(col("v")).alias("whole"),
+        spark.bround(col("v"), scale=1).alias("tenths"),
+        spark.bround(col("v"), scale=lit(-1)).alias("tens"),
+    )
+    expected = df.select_exprs(
+        "bround(v) AS whole", "bround(v, 1) AS tenths", "bround(v, -1) AS tens"
+    )
+    assert actual.to_arrow_table().equals(expected.to_arrow_table())
+
+
 # ---------------------------------------------------------------------------
 # Optional parameter defaults / NotImplementedError
 # ---------------------------------------------------------------------------
