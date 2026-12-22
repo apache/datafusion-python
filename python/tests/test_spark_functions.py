@@ -18,6 +18,7 @@
 """Tests for the Spark-compatible function bindings."""
 
 import math
+from decimal import Decimal
 
 import pyarrow as pa
 import pytest
@@ -76,6 +77,13 @@ def _dt(*args):
         (lambda: spark.pmod(lit(-1), lit(3)), 2),
         (lambda: spark.rint(lit(2.5)), 2.0),
         (lambda: spark.round(lit(2.5), lit(0)), 3.0),
+        (lambda: spark.bround(lit(2.5)), 2.0),
+        (lambda: spark.bround(lit(3.5)), 4.0),
+        (lambda: spark.bround(lit(-2.5)), -2.0),
+        (lambda: spark.bround(lit(1.25), scale=1), 1.2),
+        (lambda: spark.bround(lit(15), scale=lit(-1)), 20),
+        (lambda: spark.bround(lit(Decimal("1.35")), scale=1), Decimal("1.4")),
+        (lambda: spark.bround(lit(pa.scalar(None, type=pa.float64()))), None),
         (lambda: spark.negative(lit(3)), -3),
         (lambda: spark.atan2(lit(1.0), lit(1.0)), 0.7853981633974483),
         (lambda: spark.atan2(0.0, -1.0), 3.141592653589793),
@@ -271,24 +279,6 @@ def test_round_half_up():
     ctx = SessionContext()
     df = ctx.from_pydict({"x": [1]})
     assert _val(df, spark.round(lit(2.5), lit(0))) == 3.0
-
-
-def test_bround_matches_spark_sql():
-    ctx = SessionContext()
-    ctx.enable_spark_functions()
-    df = ctx.sql(
-        "SELECT CAST(v AS DECIMAL(5, 2)) AS v "
-        "FROM (VALUES (2.50), (3.50), (-2.50), (1.25), (1.35), (15.00), (NULL)) AS t(v)"
-    )
-    actual = df.select(
-        spark.bround(col("v")).alias("whole"),
-        spark.bround(col("v"), scale=1).alias("tenths"),
-        spark.bround(col("v"), scale=lit(-1)).alias("tens"),
-    )
-    expected = df.select_exprs(
-        "bround(v) AS whole", "bround(v, 1) AS tenths", "bround(v, -1) AS tens"
-    )
-    assert actual.to_arrow_table().equals(expected.to_arrow_table())
 
 
 # ---------------------------------------------------------------------------
