@@ -131,18 +131,25 @@ A call therefore splits into four steps, of which only the last writes:
    live on that handle rather than on the session, so this step writes nothing
    to the session even though it can fail on a bad capsule or a duplicate id.
 3. **Resolve.** Every declared function is wrapped and every name is checked,
-   and every declared physical optimizer rule has its capsule imported. Then
-   every `__datafusion_session_planner__` runs, in argument order, against the
-   completed chains, and each supplied planner is imported as it is returned.
-4. **Commit.** The planner is bound and the optimizer rules are installed in a
-   single `SessionState` rebuild, then the declared functions are registered
-   with `register_udf`, `register_udaf` and `register_udwf` — the same methods
-   a caller would use, and three that cannot fail. The bind is skipped entirely
-   when the call installed no planner and no codec, so an empty call does not
-   drag a planner sitting on another handle's codecs onto this one's.
+   every declared table has its provider imported and its destination schema
+   resolved, and every declared physical optimizer rule has its capsule
+   imported. Then every `__datafusion_session_planner__` runs, in argument
+   order, against the completed chains, and each supplied planner is imported
+   as it is returned.
+4. **Commit.** The tables are inserted, the planner is bound, and the optimizer
+   rules are installed in a single `SessionState` rebuild. Then the declared
+   functions are registered with `register_udf`, `register_udaf`,
+   `register_udwf` and `register_udtf` — the same methods a caller would use,
+   and four that cannot fail. The bind is skipped entirely when the call
+   installed no planner and no codec, so an empty call does not drag a planner
+   sitting on another handle's codecs onto this one's.
 
 Only step 4 touches the session, and every fallible operation completes before
-its first write. This is a rule for the next field added to
+its first write — with one honest exception: a table insert goes through a
+`SchemaProvider`, and a foreign one can still refuse what it reported as free
+during resolve. Tables commit first because of it, so nothing but other tables
+from the same call has been written when that happens. This is a rule for the
+next field added to
 `SessionExtensionComponents`, not only a description of the current code: a new
 kind of component must do its fallible work — importing a capsule, resolving a
 name — in step 3, so no failure can leave the session half-updated.
