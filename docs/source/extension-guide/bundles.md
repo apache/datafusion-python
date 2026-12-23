@@ -331,6 +331,10 @@ Four cases this does *not* catch:
   whose alias matches another declared function's name replaces it, or is
   replaced by it, with nothing raised.
 
+Physical optimizer rules are exempt from all of this: they accumulate rather
+than replace, so two bundles contributing one each is the normal case and there
+is nothing to refuse. See {doc}`other-components`.
+
 Your caller cannot rename your function, so stay out of the way: prefix the
 names with something tied to your library.
 

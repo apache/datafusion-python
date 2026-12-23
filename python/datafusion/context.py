@@ -193,6 +193,12 @@ class _Contributions(NamedTuple):
     udwfs: list[tuple[int, object, Any]]
     """Declared window functions, as :py:attr:`udfs`."""
 
+    physical_optimizer_rules: list[tuple[object, Any]]
+    """Declared optimizer rules as ``(extension, rule)``.
+
+    No position, because rules accumulate and so never collide.
+    """
+
 
 def _collect_contributions(
     extensions: tuple[object, ...],
@@ -231,7 +237,7 @@ def _collect_contributions(
             )
             raise TypeError(msg)
 
-    contributed = _Contributions([], [], [], [], [])
+    contributed = _Contributions([], [], [], [], [], [])
     for position, extension in enumerate(extensions):
         if not isinstance(extension, _extensions.SessionComponentsExportable):
             continue
@@ -251,6 +257,9 @@ def _collect_contributions(
             (contributed.udwfs, components.udwfs),
         ):
             declared.extend((position, extension, item) for item in functions)
+        contributed.physical_optimizer_rules.extend(
+            (extension, rule) for rule in components.physical_optimizer_rules
+        )
     return contributed
 
 
@@ -2094,10 +2103,10 @@ class SessionContext:
 
         Nothing is written to the session until every hook has returned and
         every component has been validated, so a hook that raises leaves the
-        session as it was. Declared functions register after the planner is
-        bound, and are visible on every handle sharing this session. A hook
-        that *mutates* the context it is handed is not rolled back — see
-        :ref:`extension_bundles_transaction`.
+        session as it was. Declared functions and optimizer rules install after
+        the planner is bound, and are visible on every handle sharing this
+        session. A hook that *mutates* the context it is handed is not rolled
+        back — see :ref:`extension_bundles_transaction`.
 
         Shares its session with this context — see :py:class:`SessionContext`.
 
@@ -2199,6 +2208,12 @@ class SessionContext:
             "window function",
         )
 
+        # Rules accumulate, so there is no name to check and nothing to refuse
+        # -- only the capsules to import while failing is still free.
+        rules = new.ctx._resolve_extension_physical_optimizer_rules(
+            [rule for _, rule in contributed.physical_optimizer_rules]
+        )
+
         # Phase two: run the planner hooks, then bind the planner. Each hook
         # runs against `new`, which carries the final chains, so a planner
         # captured there never sees a partial codec set. The hook loop and the
@@ -2215,6 +2230,7 @@ class SessionContext:
             new,
             bool(contributed.logical_codecs or contributed.physical_codecs),
         )
+        new.ctx._install_extension_physical_optimizer_rules(rules)
 
         # The rest of the commit. These three registrations cannot fail, which
         # is what lets them run after the point of no return -- see

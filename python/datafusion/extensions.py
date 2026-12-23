@@ -86,8 +86,10 @@ class PhysicalOptimizerRuleExportable(Protocol):
     there is nothing session-scoped to hand it.
 
     Rules accumulate rather than replace. Install one with
-    :py:meth:`~datafusion.context.SessionContext.add_physical_optimizer_rule`
-    — see :ref:`extension_other_hooks`.
+    :py:meth:`~datafusion.context.SessionContext.add_physical_optimizer_rule`,
+    or declare it on a bundle as
+    :py:attr:`SessionExtensionComponents.physical_optimizer_rules` — see
+    :ref:`extension_other_hooks`.
 
     Examples:
         The getter is the whole protocol, and a capsule is what it must return
@@ -165,6 +167,7 @@ _COMPONENT_NOUNS = {
     "udfs": "function",
     "udafs": "function",
     "udwfs": "function",
+    "physical_optimizer_rules": "optimizer rule",
 }
 """Fields of :py:class:`SessionExtensionComponents` holding a tuple of
 components, and what to call one of them in an error.
@@ -300,6 +303,15 @@ class SessionExtensionComponents:
 
     As :py:attr:`udfs`, for ``__datafusion_window_udf__`` and
     :py:func:`~datafusion.udwf`.
+    """
+
+    physical_optimizer_rules: tuple[PhysicalOptimizerRuleExportable, ...] = ()
+    """Physical optimizer rules to install on the session.
+
+    Objects exposing ``__datafusion_physical_optimizer_rule__``. Unlike
+    functions these never collide: rules accumulate, so two extensions may each
+    contribute one without either having to know about the other. All the rules
+    in one call install together, in declaration order.
     """
 
     def __post_init__(self) -> None:
