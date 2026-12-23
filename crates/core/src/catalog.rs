@@ -29,6 +29,7 @@ use datafusion::datasource::TableProvider;
 use datafusion_ffi::catalog_provider::FFI_CatalogProvider;
 use datafusion_ffi::proto::logical_extension_codec::FFI_LogicalExtensionCodec;
 use datafusion_ffi::schema_provider::FFI_SchemaProvider;
+use datafusion_python_util::errors::to_datafusion_err;
 use datafusion_python_util::{
     CapsuleGetterArg, call_capsule_getter, create_logical_extension_capsule,
     ffi_logical_codec_from_pycapsule, wait_for_future,
@@ -40,7 +41,7 @@ use pyo3::types::PyCapsule;
 
 use crate::context::PySessionContext;
 use crate::dataset::Dataset;
-use crate::errors::{PyDataFusionError, PyDataFusionResult, py_datafusion_err, to_datafusion_err};
+use crate::errors::{PyDataFusionError, PyDataFusionResult, py_datafusion_err};
 use crate::table::PyTable;
 
 #[pyclass(
