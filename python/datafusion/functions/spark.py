@@ -817,11 +817,12 @@ def make_interval(
 def make_date(year: Expr | int, month: Expr | int, day: Expr | int) -> Expr:
     """Spark ``make_date``: date from ``year``, ``month`` and ``day`` fields.
 
-    Each field accepts a native ``int`` or an :class:`Expr`.
+    Each field accepts a native ``int`` or an :class:`Expr`. An invalid date
+    such as ``make_date(2023, 2, 29)`` returns NULL when
+    ``datafusion.execution.enable_ansi_mode`` is off and raises an error when
+    it is on.
 
     Examples:
-        >>> import pyarrow as pa
-        >>> from datetime import date
         >>> ctx = dfn.SessionContext()
         >>> df = ctx.from_pydict({"x": [1]})
         >>> r = df.select(
@@ -845,9 +846,11 @@ def make_time(hour: Expr | int, minute: Expr | int, second: Expr | float) -> Exp
     ``hour`` and ``minute`` accept a native ``int``; ``second`` accepts a native
     ``float`` or ``int``. Each field may also be an :class:`Expr`.
 
+    Out-of-range fields raise an error, for example ``make_time(24, 0, 0)``.
+    ``second`` is rounded to microseconds before the range check, so
+    59.9999995 becomes 60 and also raises an error.
+
     Examples:
-        >>> import pyarrow as pa
-        >>> from datetime import time
         >>> ctx = dfn.SessionContext()
         >>> df = ctx.from_pydict({"x": [1]})
         >>> r = df.select(
@@ -907,6 +910,23 @@ def datediff(end: Expr, start: Expr) -> Expr:
         This is an alias for :py:func:`date_diff`.
     """
     return date_diff(end, start)
+
+
+def date_from_unix_date(days: Expr | int) -> Expr:
+    """Spark ``date_from_unix_date``: date ``days`` after 1970-01-01.
+
+    ``days`` accepts a native ``int`` or an :class:`Expr`.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.date_from_unix_date(1000).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        datetime.date(1972, 9, 27)
+    """
+    return Expr(_f.date_from_unix_date(_coerce_i32(days).expr))
 
 
 def date_trunc(format: Expr | str, timestamp: Expr) -> Expr:
@@ -1041,11 +1061,10 @@ def to_utc_timestamp(timestamp: Expr, tz: Expr | str) -> Expr:
 def timestamp_micros(col: Expr | int) -> Expr:
     """Spark ``timestamp_micros``: timestamp ``col`` microseconds after the UTC epoch.
 
-    ``col`` accepts a native ``int`` or an :class:`Expr`.
+    ``col`` accepts a native ``int`` or an :class:`Expr`. The result is always a
+    timestamp in UTC, regardless of the session time zone.
 
     Examples:
-        >>> import pyarrow as pa
-        >>> from datetime import datetime
         >>> ctx = dfn.SessionContext()
         >>> df = ctx.from_pydict({"x": [1]})
         >>> r = df.select(
@@ -1071,25 +1090,6 @@ def unix_date(col: Expr) -> Expr:
         18276
     """
     return Expr(_f.unix_date(col.expr))
-
-
-def date_from_unix_date(days: Expr | int) -> Expr:
-    """Spark ``date_from_unix_date``: date ``days`` after 1970-01-01.
-
-    ``days`` accepts a native ``int`` or an :class:`Expr`.
-
-    Examples:
-        >>> import pyarrow as pa
-        >>> from datetime import date
-        >>> ctx = dfn.SessionContext()
-        >>> df = ctx.from_pydict({"x": [1]})
-        >>> r = df.select(
-        ...     dfn.functions.spark.date_from_unix_date(1000).alias("v")
-        ... )
-        >>> r.collect_column("v")[0].as_py()
-        datetime.date(1972, 9, 27)
-    """
-    return Expr(_f.date_from_unix_date(_coerce_i32(days).expr))
 
 
 def unix_micros(col: Expr) -> Expr:
