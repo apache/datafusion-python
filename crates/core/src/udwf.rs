@@ -22,7 +22,7 @@ use std::sync::Arc;
 use arrow::array::{Array, ArrayData, ArrayRef, make_array};
 use datafusion::arrow::datatypes::DataType;
 use datafusion::arrow::pyarrow::{FromPyArrow, PyArrowType, ToPyArrow};
-use datafusion::error::{DataFusionError, Result};
+use datafusion::error::Result;
 use datafusion::logical_expr::function::{PartitionEvaluatorArgs, WindowUDFFieldArgs};
 use datafusion::logical_expr::window_state::WindowAggState;
 use datafusion::logical_expr::{
@@ -30,6 +30,7 @@ use datafusion::logical_expr::{
 };
 use datafusion::scalar::ScalarValue;
 use datafusion_ffi::udwf::FFI_WindowUDF;
+use datafusion_python_util::errors::to_datafusion_err;
 use datafusion_python_util::{
     CapsuleGetterArg, call_capsule_getter, parse_volatility, validate_pycapsule,
 };
@@ -38,7 +39,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyList, PyTuple};
 
 use crate::common::data_type::PyScalarValue;
-use crate::errors::{PyDataFusionResult, to_datafusion_err};
+use crate::errors::PyDataFusionResult;
 use crate::expr::PyExpr;
 
 #[derive(Debug)]
@@ -55,7 +56,7 @@ impl RustPartitionEvaluator {
 impl PartitionEvaluator for RustPartitionEvaluator {
     fn memoize(&mut self, _state: &mut WindowAggState) -> Result<()> {
         Python::attach(|py| self.evaluator.bind(py).call_method0("memoize").map(|_| ()))
-            .map_err(|e| DataFusionError::Execution(format!("{e}")))
+            .map_err(to_datafusion_err)
     }
 
     fn get_range(&self, idx: usize, n_rows: usize) -> Result<Range<usize>> {
@@ -81,7 +82,7 @@ impl PartitionEvaluator for RustPartitionEvaluator {
                     Ok(Range { start, end })
                 })
         })
-        .map_err(|e| DataFusionError::Execution(format!("{e}")))
+        .map_err(to_datafusion_err)
     }
 
     fn is_causal(&self) -> bool {
@@ -199,11 +200,7 @@ impl PartitionEvaluator for RustPartitionEvaluator {
 }
 
 fn instantiate_partition_evaluator(evaluator: &Py<PyAny>) -> Result<Box<dyn PartitionEvaluator>> {
-    let instance = Python::attach(|py| {
-        evaluator
-            .call0(py)
-            .map_err(|e| DataFusionError::Execution(e.to_string()))
-    })?;
+    let instance = Python::attach(|py| evaluator.call0(py).map_err(to_datafusion_err))?;
     Ok(Box::new(RustPartitionEvaluator::new(instance)))
 }
 
@@ -276,14 +273,14 @@ impl PyWindowUDF {
     #[staticmethod]
     pub fn from_pycapsule(func: Bound<'_, PyAny>) -> PyDataFusionResult<Self> {
         if func.is_instance_of::<PyCapsule>() {
-            let capsule = func.cast::<PyCapsule>().map_err(to_datafusion_err)?;
+            let capsule = func.cast::<PyCapsule>()?;
             let function = window_udf_from_capsule(capsule)?;
             return Ok(Self { function });
         }
 
         let capsule =
             call_capsule_getter(func, "__datafusion_window_udf__", CapsuleGetterArg::None)?;
-        let capsule = capsule.cast::<PyCapsule>().map_err(to_datafusion_err)?;
+        let capsule = capsule.cast::<PyCapsule>()?;
         let function = window_udf_from_capsule(capsule)?;
         Ok(Self { function })
     }

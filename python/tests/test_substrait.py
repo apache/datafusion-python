@@ -147,3 +147,8 @@ def test_json_processing_round_trip(ctx: SessionContext):
     )
 
     assert round_trip_logical_plan == original_logical_plan
+
+
+def test_from_json_invalid():
+    with pytest.raises(Exception, match="expected ident at line 1 column 2"):
+        ss.Plan.from_json("not json")
