@@ -538,20 +538,22 @@ class SQLOptions:
         The default values are:
         - DDL commands are allowed
         - DML commands are allowed
+        - COPY commands are allowed
         - Statements are allowed
         """
         self.options_internal = SQLOptionsInternal()
 
     def with_allow_ddl(self, allow: bool = True) -> SQLOptions:
-        """Should DDL (Data Definition Language) commands be run?
+        """Set whether DDL (Data Definition Language) commands are allowed.
 
         Examples of DDL commands include ``CREATE TABLE`` and ``DROP TABLE``.
 
         Args:
-            allow: Allow DDL commands to be run.
+            allow: If ``False``, planning a DDL command raises an error.
+                Defaults to ``True``.
 
         Returns:
-            A new :py:class:`SQLOptions` object with the updated setting.
+            This :py:class:`SQLOptions` object with the updated setting.
 
         Examples:
             >>> options = dfn.SQLOptions().with_allow_ddl(True)
@@ -560,15 +562,16 @@ class SQLOptions:
         return self
 
     def with_allow_dml(self, allow: bool = True) -> SQLOptions:
-        """Should DML (Data Manipulation Language) commands be run?
+        """Set whether DML (Data Manipulation Language) commands are allowed.
 
         Examples of DML commands include ``INSERT INTO`` and ``DELETE``.
 
         Args:
-            allow: Allow DML commands to be run.
+            allow: If ``False``, planning a DML command raises an error.
+                Defaults to ``True``.
 
         Returns:
-            A new :py:class:`SQLOptions` object with the updated setting.
+            This :py:class:`SQLOptions` object with the updated setting.
 
         Examples:
             >>> options = dfn.SQLOptions().with_allow_dml(True)
@@ -576,14 +579,37 @@ class SQLOptions:
         self.options_internal = self.options_internal.with_allow_dml(allow)
         return self
 
-    def with_allow_statements(self, allow: bool = True) -> SQLOptions:
-        """Should statements such as ``SET VARIABLE`` and ``BEGIN TRANSACTION`` be run?
+    def with_allow_copy(self, allow: bool = True) -> SQLOptions:
+        """Set whether ``COPY`` commands are allowed.
+
+        An example of a ``COPY`` command is ``COPY my_table TO 'file.parquet'``.
+        Running one also requires DML commands to be allowed. See
+        :py:meth:`with_allow_dml`.
 
         Args:
-            allow: Allow statements to be run.
+            allow: If ``False``, planning a ``COPY`` command raises an error.
+                Defaults to ``True``.
 
         Returns:
-            A new :py:class:SQLOptions` object with the updated setting.
+            This :py:class:`SQLOptions` object with the updated setting.
+
+        Examples:
+            >>> options = dfn.SQLOptions().with_allow_copy(True)
+        """
+        self.options_internal = self.options_internal.with_allow_copy(allow)
+        return self
+
+    def with_allow_statements(self, allow: bool = True) -> SQLOptions:
+        """Set whether statements are allowed.
+
+        Examples of statements include ``SET VARIABLE`` and ``BEGIN TRANSACTION``.
+
+        Args:
+            allow: If ``False``, planning a statement raises an error.
+                Defaults to ``True``.
+
+        Returns:
+            This :py:class:`SQLOptions` object with the updated setting.
 
         Examples:
             >>> options = dfn.SQLOptions().with_allow_statements(True)
