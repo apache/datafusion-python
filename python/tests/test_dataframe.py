@@ -62,8 +62,6 @@ from datafusion.dataframe_formatter import (
 from datafusion.expr import EXPR_TYPE_ERROR, Window
 from pyarrow.csv import write_csv
 
-pa_cffi = pytest.importorskip("pyarrow.cffi")
-
 MB = 1024 * 1024
 
 
@@ -2392,6 +2390,7 @@ def test_arrow_c_stream_order():
 
 
 def test_arrow_c_stream_schema_selection(fail_collect):
+    pa_cffi = pytest.importorskip("pyarrow.cffi")
     ctx = SessionContext()
 
     batch = pa.RecordBatch.from_arrays(
@@ -2427,6 +2426,7 @@ def test_arrow_c_stream_schema_selection(fail_collect):
 
 
 def test_arrow_c_stream_schema_mismatch(fail_collect):
+    pa_cffi = pytest.importorskip("pyarrow.cffi")
     ctx = SessionContext()
 
     batch = pa.RecordBatch.from_arrays(
@@ -2719,7 +2719,9 @@ def test_write_parquet_with_options_compression(df, tmp_path, compression):
 def test_write_parquet_with_options_wrong_compression_level(df, tmp_path, compression):
     path = tmp_path
 
-    with pytest.raises(Exception, match=r"valid compression range .*? exceeded."):
+    with pytest.raises(
+        ValueError, match=r"Invalid compression level \d+ for \w+\. Expected a level"
+    ):
         df.write_parquet_with_options(
             str(path), ParquetWriterOptions(compression=compression)
         )
@@ -2729,7 +2731,7 @@ def test_write_parquet_with_options_wrong_compression_level(df, tmp_path, compre
 def test_write_parquet_with_options_invalid_compression(df, tmp_path, compression):
     path = tmp_path
 
-    with pytest.raises(Exception, match="Unknown or unsupported parquet compression"):
+    with pytest.raises(ValueError, match="Unknown or unsupported parquet compression"):
         df.write_parquet_with_options(
             str(path), ParquetWriterOptions(compression=compression)
         )
@@ -2760,7 +2762,7 @@ def test_write_parquet_with_options_writer_version(
 @pytest.mark.parametrize("writer_version", ["1.2.3", "custom-version", "0"])
 def test_write_parquet_with_options_wrong_writer_version(df, tmp_path, writer_version):
     """Test that invalid writer versions in Parquet throw an exception."""
-    with pytest.raises(Exception, match="Invalid parquet writer version"):
+    with pytest.raises(ValueError, match="Invalid parquet writer version"):
         df.write_parquet_with_options(
             tmp_path, ParquetWriterOptions(writer_version=writer_version)
         )
@@ -2809,6 +2811,18 @@ def test_write_parquet_with_options_statistics_enabled(
                     assert col["statistics"] is not None
                 else:
                     assert col["statistics"] is None
+
+
+@pytest.mark.parametrize("statistics_enabled", ["pages", "all", "true"])
+def test_write_parquet_with_options_invalid_statistics_enabled(
+    df, tmp_path, statistics_enabled
+):
+    """Test that an invalid statistics setting raises instead of falling back."""
+    with pytest.raises(ValueError, match="Invalid parquet statistics setting"):
+        df.write_parquet_with_options(
+            tmp_path, ParquetWriterOptions(statistics_enabled=statistics_enabled)
+        )
+    assert not any(tmp_path.rglob("*.parquet"))
 
 
 @pytest.mark.parametrize("max_row_group_size", [1000, 5000, 10000, 100000])
@@ -2944,7 +2958,7 @@ def test_write_parquet_with_options_unsupported_encoding(df, tmp_path, encoding)
 @pytest.mark.parametrize("encoding", ["non_existent", "unknown", "plain123"])
 def test_write_parquet_with_options_invalid_encoding(df, tmp_path, encoding):
     """Test that invalid Parquet encodings do not work."""
-    with pytest.raises(Exception, match="Unknown or unsupported parquet encoding"):
+    with pytest.raises(ValueError, match="Unknown or unsupported parquet encoding"):
         df.write_parquet_with_options(tmp_path, ParquetWriterOptions(encoding=encoding))
 
 

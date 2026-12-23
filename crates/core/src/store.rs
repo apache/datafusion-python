@@ -17,6 +17,7 @@
 
 use std::sync::Arc;
 
+use object_store::Error;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::azure::{MicrosoftAzure, MicrosoftAzureBuilder};
 use object_store::gcp::{GoogleCloudStorage, GoogleCloudStorageBuilder};
@@ -35,6 +36,10 @@ pub enum StorageContexts {
     HTTP(PyHttpContext),
 }
 
+/// Object store backed by the local filesystem.
+///
+/// Raises:
+///     ValueError: If ``prefix`` does not exist or cannot be canonicalized.
 #[pyclass(
     from_py_object,
     frozen,
@@ -51,22 +56,23 @@ pub struct PyLocalFileSystemContext {
 impl PyLocalFileSystemContext {
     #[pyo3(signature = (prefix=None))]
     #[new]
-    fn new(prefix: Option<String>) -> Self {
-        if let Some(prefix) = prefix {
-            Self {
-                inner: Arc::new(
-                    LocalFileSystem::new_with_prefix(prefix)
-                        .expect("Could not create local LocalFileSystem"),
-                ),
-            }
-        } else {
-            Self {
-                inner: Arc::new(LocalFileSystem::new()),
-            }
-        }
+    fn new(prefix: Option<String>) -> PyResult<Self> {
+        let inner = match prefix {
+            None => LocalFileSystem::new(),
+            Some(prefix) => LocalFileSystem::new_with_prefix(prefix)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+        };
+
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
     }
 }
 
+/// Object store backed by Azure Blob Storage.
+///
+/// Raises:
+///     ValueError: If the configuration is invalid
 #[pyclass(
     from_py_object,
     frozen,
@@ -97,7 +103,7 @@ impl PyMicrosoftAzureContext {
         use_emulator: Option<bool>,
         allow_http: Option<bool>,
         use_fabric_endpoint: Option<bool>,
-    ) -> Self {
+    ) -> PyResult<Self> {
         let mut builder = MicrosoftAzureBuilder::from_env().with_container_name(&container_name);
 
         if let Some(account) = account {
@@ -119,7 +125,9 @@ impl PyMicrosoftAzureContext {
             }
             (None, None, None) => {}
             _ => {
-                panic!("client_id, client_secret, tenat_id must be all set or all None");
+                return Err(PyValueError::new_err(
+                    "client_id, client_secret, tenant_id must be all set or all None",
+                ));
             }
         }
 
@@ -139,17 +147,24 @@ impl PyMicrosoftAzureContext {
             builder = builder.with_use_fabric_endpoint(use_fabric_endpoint);
         }
 
-        Self {
-            inner: Arc::new(
-                builder
-                    .build()
-                    .expect("Could not create Azure Storage context"), //TODO: change these to PyErr
-            ),
-            container_name,
-        }
+        builder
+            .build()
+            .map(|inner| Self {
+                inner: Arc::new(inner),
+                container_name,
+            })
+            .map_err(store_err)
     }
 }
 
+fn store_err(e: Error) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
+
+/// Object store backed by Google Cloud Storage.
+///
+/// Raises:
+///     ValueError: If the configuration is invalid
 #[pyclass(
     from_py_object,
     frozen,
@@ -168,24 +183,27 @@ impl PyGoogleCloudContext {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (bucket_name, service_account_path=None))]
     #[new]
-    fn new(bucket_name: String, service_account_path: Option<String>) -> Self {
+    fn new(bucket_name: String, service_account_path: Option<String>) -> PyResult<Self> {
         let mut builder = GoogleCloudStorageBuilder::new().with_bucket_name(&bucket_name);
 
         if let Some(credential_path) = service_account_path {
             builder = builder.with_service_account_path(credential_path);
         }
 
-        Self {
-            inner: Arc::new(
-                builder
-                    .build()
-                    .expect("Could not create Google Cloud Storage"),
-            ),
-            bucket_name,
-        }
+        builder
+            .build()
+            .map(|inner| Self {
+                inner: Arc::new(inner),
+                bucket_name,
+            })
+            .map_err(store_err)
     }
 }
 
+/// Object store backed by Amazon S3.
+///
+/// Raises:
+///     ValueError: If the configuration is invalid
 #[pyclass(
     from_py_object,
     frozen,
@@ -214,7 +232,7 @@ impl PyAmazonS3Context {
         //retry_config: RetryConfig,
         allow_http: bool,
         imdsv1_fallback: bool,
-    ) -> Self {
+    ) -> PyResult<Self> {
         // start w/ the options that come directly from the environment
         let mut builder = AmazonS3Builder::from_env();
 
@@ -242,17 +260,16 @@ impl PyAmazonS3Context {
             builder = builder.with_imdsv1_fallback();
         };
 
-        let store = builder
+        builder
             .with_bucket_name(bucket_name.clone())
             //.with_retry_config(retry_config) #TODO: add later
             .with_allow_http(allow_http)
             .build()
-            .expect("failed to build AmazonS3");
-
-        Self {
-            inner: Arc::new(store),
-            bucket_name,
-        }
+            .map(|inner| Self {
+                inner: Arc::new(inner),
+                bucket_name,
+            })
+            .map_err(store_err)
     }
 }
 

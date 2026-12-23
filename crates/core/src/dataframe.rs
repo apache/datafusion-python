@@ -33,6 +33,9 @@ use datafusion::arrow::pyarrow::{PyArrowType, ToPyArrow};
 use datafusion::arrow::util::pretty;
 use datafusion::catalog::TableProvider;
 use datafusion::common::UnnestOptions;
+use datafusion::common::parquet_config::{
+    DFParquetCompression, DFParquetEncoding, DFParquetStatistics, DFParquetWriterVersion,
+};
 use datafusion::config::{CsvOptions, ParquetColumnOptions, ParquetOptions, TableParquetOptions};
 use datafusion::dataframe::{DataFrame, DataFrameWriteOptions};
 use datafusion::error::DataFusionError;
@@ -57,7 +60,9 @@ use pyo3::pybacked::PyBackedStr;
 use pyo3::types::{PyCapsule, PyList, PyTuple, PyTupleMethods};
 
 use crate::common::data_type::PyScalarValue;
-use crate::errors::{PyDataFusionError, PyDataFusionResult, py_datafusion_err};
+use crate::errors::{
+    PyDataFusionError, PyDataFusionResult, from_datafusion_error, py_datafusion_err,
+};
 use crate::expr::PyExpr;
 use crate::expr::sort_expr::{PySortExpr, to_sort_expressions};
 use crate::physical_plan::PyExecutionPlan;
@@ -228,9 +233,25 @@ impl PyParquetWriterOptions {
         maximum_parallel_row_group_writers: usize,
         maximum_buffered_record_batches_per_stream: usize,
     ) -> PyResult<Self> {
+        // A rejected value is an argument error, so raise `ValueError`, the same
+        // as `SessionConfig.set` does for these settings.
         let writer_version =
-            datafusion::common::parquet_config::DFParquetWriterVersion::from_str(writer_version)
-                .map_err(py_datafusion_err)?;
+            DFParquetWriterVersion::from_str(writer_version).map_err(from_datafusion_error)?;
+        let compression = compression
+            .as_deref()
+            .map(DFParquetCompression::from_str)
+            .transpose()
+            .map_err(from_datafusion_error)?;
+        let statistics_enabled = statistics_enabled
+            .as_deref()
+            .map(DFParquetStatistics::from_str)
+            .transpose()
+            .map_err(from_datafusion_error)?;
+        let encoding = encoding
+            .as_deref()
+            .map(DFParquetEncoding::from_str)
+            .transpose()
+            .map_err(from_datafusion_error)?;
         Ok(Self {
             options: ParquetOptions {
                 data_pagesize_limit,
@@ -1120,7 +1141,7 @@ impl PyDataFrame {
         }
 
         let mut options = TableParquetOptions::default();
-        options.global.compression = Some(compression_string);
+        options.global.compression = Some(DFParquetCompression::from_str(&compression_string)?);
         let write_options = write_options
             .map(DataFrameWriteOptions::from)
             .unwrap_or_default();

@@ -46,13 +46,14 @@ operators and helpers.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Iterable, Sequence
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, overload
 
-try:
-    from warnings import deprecated  # Python 3.13+
-except ImportError:
-    from typing_extensions import deprecated  # Python 3.12
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
 
 import pyarrow as pa
 
@@ -84,6 +85,8 @@ EXPR_TYPE_ERROR = "Use col()/column() or lit()/literal() to construct expression
 
 Alias = expr_internal.Alias
 Analyze = expr_internal.Analyze
+AsOfJoin = expr_internal.AsOfJoin
+AsOfMatch = expr_internal.AsOfMatch
 Aggregate = expr_internal.Aggregate
 AggregateFunction = expr_internal.AggregateFunction
 Between = expr_internal.Between
@@ -94,6 +97,7 @@ Column = expr_internal.Column
 CopyTo = expr_internal.CopyTo
 CreateCatalog = expr_internal.CreateCatalog
 CreateCatalogSchema = expr_internal.CreateCatalogSchema
+CreateExternalCatalog = expr_internal.CreateExternalCatalog
 CreateExternalTable = expr_internal.CreateExternalTable
 
 
@@ -114,7 +118,7 @@ def _create_external_table_location(self: Any) -> str:
     return locations[0] if locations else ""
 
 
-CreateExternalTable.location = _create_external_table_location
+CreateExternalTable.location = _create_external_table_location  # ty: ignore[deprecated]
 
 CreateFunction = expr_internal.CreateFunction
 CreateFunctionBody = expr_internal.CreateFunctionBody
@@ -122,9 +126,9 @@ CreateIndex = expr_internal.CreateIndex
 CreateMemoryTable = expr_internal.CreateMemoryTable
 CreateView = expr_internal.CreateView
 Deallocate = expr_internal.Deallocate
-DescribeTable = expr_internal.DescribeTable
 Distinct = expr_internal.Distinct
 DmlStatement = expr_internal.DmlStatement
+DropCatalog = expr_internal.DropCatalog
 DropCatalogSchema = expr_internal.DropCatalogSchema
 DropFunction = expr_internal.DropFunction
 DropTable = expr_internal.DropTable
@@ -153,6 +157,8 @@ JoinType = expr_internal.JoinType
 Like = expr_internal.Like
 Limit = expr_internal.Limit
 Literal = expr_internal.Literal
+MaterializedCte = expr_internal.MaterializedCte
+MaterializedCteScan = expr_internal.MaterializedCteScan
 Negative = expr_internal.Negative
 Not = expr_internal.Not
 OperateFunctionArg = expr_internal.OperateFunctionArg
@@ -165,6 +171,7 @@ Repartition = expr_internal.Repartition
 ScalarSubquery = expr_internal.ScalarSubquery
 ScalarVariable = expr_internal.ScalarVariable
 SetVariable = expr_internal.SetVariable
+Show = expr_internal.Show
 SimilarTo = expr_internal.SimilarTo
 Sort = expr_internal.Sort
 Subquery = expr_internal.Subquery
@@ -191,6 +198,8 @@ __all__ = [
     "AggregateFunction",
     "Alias",
     "Analyze",
+    "AsOfJoin",
+    "AsOfMatch",
     "Between",
     "BinaryExpr",
     "Case",
@@ -200,6 +209,7 @@ __all__ = [
     "CopyTo",
     "CreateCatalog",
     "CreateCatalogSchema",
+    "CreateExternalCatalog",
     "CreateExternalTable",
     "CreateFunction",
     "CreateFunctionBody",
@@ -207,9 +217,9 @@ __all__ = [
     "CreateMemoryTable",
     "CreateView",
     "Deallocate",
-    "DescribeTable",
     "Distinct",
     "DmlStatement",
+    "DropCatalog",
     "DropCatalogSchema",
     "DropFunction",
     "DropTable",
@@ -244,6 +254,8 @@ __all__ = [
     "Limit",
     "Literal",
     "Literal",
+    "MaterializedCte",
+    "MaterializedCteScan",
     "Negative",
     "Not",
     "OperateFunctionArg",
@@ -256,6 +268,7 @@ __all__ = [
     "ScalarSubquery",
     "ScalarVariable",
     "SetVariable",
+    "Show",
     "SimilarTo",
     "Sort",
     "SortExpr",
@@ -410,8 +423,18 @@ def _to_raw_expr(value: Expr | str) -> expr_internal.Expr:
     raise TypeError(error)
 
 
+@overload
+def expr_list_to_raw_expr_list(expr_list: None) -> None: ...
+
+
+@overload
 def expr_list_to_raw_expr_list(
-    expr_list: list[Expr] | Expr | None,
+    expr_list: Sequence[Expr | str] | Expr | str,
+) -> list[expr_internal.Expr]: ...
+
+
+def expr_list_to_raw_expr_list(
+    expr_list: Sequence[Expr | str] | Expr | str | None,
 ) -> list[expr_internal.Expr] | None:
     """Convert a sequence of expressions or column names to raw expressions."""
     if isinstance(expr_list, Expr | str):
@@ -426,6 +449,16 @@ def sort_or_default(e: Expr | SortExpr) -> expr_internal.SortExpr:
     if isinstance(e, SortExpr):
         return e.raw_sort
     return SortExpr(e, ascending=True, nulls_first=False).raw_sort
+
+
+@overload
+def sort_list_to_raw_sort_list(sort_list: None) -> None: ...
+
+
+@overload
+def sort_list_to_raw_sort_list(
+    sort_list: Sequence[SortKey] | SortKey,
+) -> list[expr_internal.SortExpr]: ...
 
 
 def sort_list_to_raw_sort_list(
@@ -771,7 +804,7 @@ class Expr:  # noqa: PLW1641
             return Expr(functions_internal.array_slice(self.expr, start, stop, step))
         return Expr(self.expr.__getitem__(key))
 
-    def __eq__(self, rhs: object) -> Expr:
+    def __eq__(self, rhs: object) -> Expr:  # ty: ignore[invalid-method-override]
         """Equal to.
 
         Accepts either an expression or any valid PyArrow scalar literal value.
@@ -782,7 +815,7 @@ class Expr:  # noqa: PLW1641
             rhs = Expr.literal(rhs)
         return Expr(self.expr.__eq__(rhs.expr))
 
-    def __ne__(self, rhs: object) -> Expr:
+    def __ne__(self, rhs: object) -> Expr:  # ty: ignore[invalid-method-override]
         """Not equal to.
 
         Accepts either an expression or any valid PyArrow scalar literal value.

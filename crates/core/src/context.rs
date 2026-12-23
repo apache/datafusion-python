@@ -22,7 +22,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use arrow::array::RecordBatchReader;
-use arrow::ffi_stream::ArrowArrayStreamReader;
+use arrow::ffi_stream::RecordBatchStreamReader;
 use arrow::pyarrow::FromPyArrow;
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef};
 use datafusion::arrow::pyarrow::PyArrowType;
@@ -616,7 +616,17 @@ impl PySessionContext {
         let schema = if let Some(schema) = schema {
             SchemaRef::from(schema.0)
         } else {
-            partitions.0[0][0].schema()
+            partitions
+                .0
+                .iter()
+                .find_map(|partition| partition.first())
+                .ok_or_else(|| {
+                    PyValueError::new_err(
+                        "Cannot create a DataFrame without a schema: the \
+                         provided partitions contain no record batches.",
+                    )
+                })?
+                .schema()
         };
 
         let table = MemTable::try_new(schema, partitions.0)?;
@@ -695,7 +705,7 @@ impl PySessionContext {
         py: Python,
     ) -> PyDataFusionResult<PyDataFrame> {
         let (schema, batches) =
-            if let Ok(stream_reader) = ArrowArrayStreamReader::from_pyarrow_bound(&data) {
+            if let Ok(stream_reader) = RecordBatchStreamReader::from_pyarrow_bound(&data) {
                 // Works for any object that implements __arrow_c_stream__ in pycapsule.
 
                 let schema = stream_reader.schema().as_ref().to_owned();

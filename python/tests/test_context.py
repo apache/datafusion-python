@@ -129,6 +129,24 @@ def test_session_config_set_rejects_an_unparsable_value():
         SessionConfig().set("datafusion.execution.batch_size", "not_an_int")
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("datafusion.execution.time_zone", "1"),
+        ("datafusion.execution.parquet.coerce_int96_tz", "bogus"),
+        ("datafusion.execution.parquet.compression", "bogus"),
+        ("datafusion.execution.parquet.statistics_enabled", "bogus"),
+        ("datafusion.execution.parquet.encoding", "bogus"),
+    ],
+)
+def test_set_rejects_an_invalid_value(key, value):
+    """Values DataFusion validates are rejected by SQL `SET` and `SessionConfig.set`."""
+    with pytest.raises(ValueError, match="Invalid or Unsupported Configuration"):
+        SessionConfig().set(key, value)
+    with pytest.raises(ValueError, match="Invalid or Unsupported Configuration"):
+        SessionContext().sql(f"SET {key} = '{value}'")
+
+
 def test_session_config_constructor_applies_options():
     """A dict passed to the constructor reaches the session's options."""
     config = SessionConfig(
@@ -198,6 +216,27 @@ def test_register_record_batches_empty(ctx):
     batch = pa.RecordBatch.from_arrays([pa.array([1, 2, 3])], names=["a"])
     ctx.register_record_batches("t2", [[], [batch]])
     assert ctx.sql("SELECT a FROM t2").collect()[0].column(0) == pa.array([1, 2, 3])
+
+
+@pytest.mark.parametrize(
+    "partitions", [[], [[]], [[], []]], ids=["no_partitions", "one_empty", "all_empty"]
+)
+def test_create_dataframe_no_batches_no_schema_raises(ctx, partitions):
+    with pytest.raises(ValueError, match="no record batches"):
+        ctx.create_dataframe(partitions)
+
+
+def test_create_dataframe_empty_batches_with_explicit_schema(ctx):
+    schema = pa.schema([("a", pa.int64())])
+    df = ctx.create_dataframe([[]], schema=schema)
+    assert df.schema() == schema
+    assert df.count() == 0
+
+
+def test_create_dataframe_infers_schema_from_later_partition(ctx):
+    batch = pa.RecordBatch.from_arrays([pa.array([1, 2, 3])], names=["a"])
+    df = ctx.create_dataframe([[], [batch]])
+    assert df.to_pydict() == {"a": [1, 2, 3]}
 
 
 def test_create_dataframe_registers_unique_table_name(ctx):
@@ -1985,7 +2024,7 @@ def test_sql_with_options_no_dml(ctx):
 
 
 def test_sql_with_options_no_statements(ctx):
-    sql = "SET time zone = 1;"
+    sql = "SET time zone = 'UTC';"
     ctx.sql(sql)
     options = SQLOptions().with_allow_statements(allow=False)
     with pytest.raises(Exception, match="SetVariable"):
@@ -2105,7 +2144,7 @@ def test_read_csv_with_options(tmp_path, as_read, global_ctx):
         [
             pa.array(["Alice", "Bob", "Phil", "Karin"]),
             pa.array([30, 25, 75, 50]),
-            pa.array(["New York; NY", None, "Detroit' MI", "Stockholm\nSweden"]),
+            pa.array(["New York; NY", "", "Detroit' MI", "Stockholm\nSweden"]),
         ],
         names=["column_1", "column_2", "column_3"],
     )
@@ -2127,7 +2166,7 @@ def test_read_csv_with_options(tmp_path, as_read, global_ctx):
         [
             pa.array(["Alice", "Bob", "Phil", "Karin"]),
             pa.array([30.0, 25.0, 75.0, 50.0]),
-            pa.array(["New York; NY", None, "Detroit' MI", "Stockholm\nSweden"]),
+            pa.array(["New York; NY", "", "Detroit' MI", "Stockholm\nSweden"]),
         ],
         schema=schema,
     )

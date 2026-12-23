@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use arrow::datatypes::Schema;
 use arrow::pyarrow::PyArrowType;
-use datafusion::logical_expr::DescribeTable;
+use datafusion::logical_expr::{Show, ShowKind};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 
@@ -31,63 +31,79 @@ use crate::sql::logical::PyLogicalPlan;
 #[pyclass(
     from_py_object,
     frozen,
-    name = "DescribeTable",
+    name = "Show",
     module = "datafusion.expr",
     subclass
 )]
 #[derive(Clone)]
-pub struct PyDescribeTable {
-    describe: DescribeTable,
+pub struct PyShow {
+    show: Show,
 }
 
-impl Display for PyDescribeTable {
+impl Display for PyShow {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        write!(f, "DescribeTable")
+        write!(f, "Show")
     }
 }
 
 #[pymethods]
-impl PyDescribeTable {
+impl PyShow {
     #[new]
     fn new(schema: PyArrowType<Schema>, output_schema: PyDFSchema) -> Self {
         Self {
-            describe: DescribeTable {
-                schema: Arc::new(schema.0),
+            show: Show {
+                kind: ShowKind::Describe {
+                    schema: Arc::new(schema.0),
+                },
                 output_schema: Arc::new(output_schema.into()),
             },
         }
     }
 
-    pub fn schema(&self) -> PyArrowType<Schema> {
-        (*self.describe.schema).clone().into()
+    pub fn kind(&self) -> &'static str {
+        match &self.show.kind {
+            ShowKind::Describe { .. } => "describe",
+            ShowKind::Tables => "tables",
+            ShowKind::Columns { .. } => "columns",
+            ShowKind::CreateTable { .. } => "create_table",
+            ShowKind::Variables { .. } => "variables",
+            ShowKind::Functions { .. } => "functions",
+        }
+    }
+
+    pub fn schema(&self) -> Option<PyArrowType<Schema>> {
+        match &self.show.kind {
+            ShowKind::Describe { schema } => Some((**schema).clone().into()),
+            _ => None,
+        }
     }
 
     pub fn output_schema(&self) -> PyDFSchema {
-        (*self.describe.output_schema).clone().into()
+        (*self.show.output_schema).clone().into()
     }
 
     fn __repr__(&self) -> PyResult<String> {
-        Ok(format!("DescribeTable({self})"))
+        Ok(format!("Show({self})"))
     }
 
     fn __name__(&self) -> PyResult<String> {
-        Ok("DescribeTable".to_string())
+        Ok("Show".to_string())
     }
 }
 
-impl From<PyDescribeTable> for DescribeTable {
-    fn from(describe: PyDescribeTable) -> Self {
-        describe.describe
+impl From<PyShow> for Show {
+    fn from(show: PyShow) -> Self {
+        show.show
     }
 }
 
-impl From<DescribeTable> for PyDescribeTable {
-    fn from(describe: DescribeTable) -> PyDescribeTable {
-        PyDescribeTable { describe }
+impl From<Show> for PyShow {
+    fn from(show: Show) -> PyShow {
+        PyShow { show }
     }
 }
 
-impl LogicalNode for PyDescribeTable {
+impl LogicalNode for PyShow {
     fn inputs(&self) -> Vec<PyLogicalPlan> {
         vec![]
     }

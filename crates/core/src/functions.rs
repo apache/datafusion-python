@@ -690,6 +690,13 @@ fn union_extract(union_expr: PyExpr, field_name: PyExpr) -> PyExpr {
 }
 
 #[pyfunction]
+fn timezone(zone: PyExpr, arg: PyExpr) -> PyExpr {
+    functions::datetime::timezone()
+        .call(vec![zone.into(), arg.into()])
+        .into()
+}
+
+#[pyfunction]
 fn version() -> PyExpr {
     functions::core::version().call(vec![]).into()
 }
@@ -1190,6 +1197,7 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(to_hex))?;
     m.add_wrapped(wrap_pyfunction!(to_char))?;
     m.add_wrapped(wrap_pyfunction!(to_date))?;
+    m.add_wrapped(wrap_pyfunction!(timezone))?;
     m.add_wrapped(wrap_pyfunction!(to_local_time))?;
     m.add_wrapped(wrap_pyfunction!(to_time))?;
     m.add_wrapped(wrap_pyfunction!(to_timestamp))?;

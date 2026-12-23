@@ -95,12 +95,17 @@ class CsvReadOptions:
             file_sort_order: Optional sort order of the files as a list of sort
                 expressions per file.
             null_regex: Optional regex pattern to match null values in the CSV.
+                Without it, empty fields are null. With it, only fields that
+                match are null. Empty fields and the missing fields of
+                truncated rows are then read as ``""``, or fail to parse in a
+                column that is not a string, unless the pattern also matches
+                the empty string, as ``^(NA|)$`` does.
             truncated_rows: Whether to allow truncated rows when parsing. By default
                 this is ``False`` and will error if the CSV rows have different
                 lengths. When set to ``True``, it will allow records with less than
                 the expected number of columns and fill the missing columns with
-                nulls. If the record's schema is not nullable, it will still return
-                an error.
+                nulls, except as noted for ``null_regex``. If the record's schema is
+                not nullable, it will still return an error.
         """
         validate_single_character("delimiter", delimiter)
         validate_single_character("quote", quote)

@@ -44,14 +44,15 @@ execution model.
 
 from __future__ import annotations
 
+import sys
 import uuid
 import warnings
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
-try:
-    from warnings import deprecated  # Python 3.13+
-except ImportError:
-    from typing_extensions import deprecated  # Python 3.12
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
 
 
 from urllib.parse import urlparse
@@ -85,7 +86,6 @@ from ._internal import expr as expr_internal
 
 if TYPE_CHECKING:
     import pathlib
-    import sys
     from collections.abc import Iterable, Sequence
 
     import pandas as pd
@@ -1033,10 +1033,27 @@ class SessionContext:
         Args:
             partitions: :py:class:`pa.RecordBatch` partitions to register.
             name: Resultant dataframe name.
-            schema: Schema for the partitions.
+            schema: Schema for the partitions. If omitted, the schema of the
+                first record batch is used.
 
         Returns:
-            DataFrame representation of the SQL query.
+            DataFrame representation of the partitions.
+
+        Raises:
+            ValueError: If ``schema`` is omitted and no partition contains a
+                record batch.
+
+        Examples:
+            >>> ctx = dfn.SessionContext()
+            >>> batch = pa.RecordBatch.from_pydict({"a": [1, 2, 3]})
+            >>> ctx.create_dataframe([[batch]]).to_pydict()
+            {'a': [1, 2, 3]}
+
+            Pass ``schema`` when there are no record batches:
+
+            >>> schema = pa.schema([("a", pa.int64())])
+            >>> ctx.create_dataframe([[]], schema=schema).count()
+            0
         """
         return DataFrame(self.ctx.create_dataframe(partitions, name, schema))
 
@@ -1450,7 +1467,7 @@ class SessionContext:
                 delimiter=delimiter,
                 schema_infer_max_records=schema_infer_max_records,
                 file_extension=file_extension,
-                file_compression_type=file_compression_type,
+                file_compression_type=file_compression_type or "",
             )
         )
 
@@ -2351,7 +2368,7 @@ class SessionContext:
                 schema_infer_max_records=schema_infer_max_records,
                 file_extension=file_extension,
                 table_partition_cols=table_partition_cols,
-                file_compression_type=file_compression_type,
+                file_compression_type=file_compression_type or "",
             )
         )
 

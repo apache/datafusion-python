@@ -56,14 +56,14 @@ def _filter_raw(filter: Expr | None) -> Any:
     return filter.expr if filter is not None else None
 
 
-def _coerce_i32(value: Expr | int | None) -> Expr | None:
-    """Coerce a native ``int`` to an int32 literal, passing ``Expr``/``None`` through.
+def _coerce_i32(value: Expr | int) -> Expr:
+    """Coerce a native ``int`` to an int32 literal, passing ``Expr`` through.
 
     Several Spark datetime and interval builders require 32-bit integer
     inputs, so a bare ``int`` must become an int32 literal rather than the
     int64 default that :meth:`Expr.literal` would produce.
     """
-    if value is None or isinstance(value, Expr):
+    if isinstance(value, Expr):
         return value
     return Expr.literal(pa.scalar(value, type=pa.int32()))
 
@@ -459,6 +459,51 @@ def size(col: Expr) -> Expr:
         3
     """
     return Expr(_f.size(col.expr))
+
+
+def equal_null(col1: Expr, col2: Expr) -> Expr:
+    """Spark ``equal_null``: equality that treats two NULLs as equal.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"a": [1, None, 1], "b": [1, None, None]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.equal_null(dfn.col("a"), dfn.col("b")).alias("v"))
+        >>> r.collect_column("v").to_pylist()
+        [True, True, False]
+    """
+    return Expr(_f.equal_null(col1.expr, col2.expr))
+
+
+def stack(n: Expr | int, *cols: Expr) -> Expr:
+    """Spark ``stack``: separate ``cols`` into ``n`` rows.
+
+    The rows are returned as one list of structs with the fields ``col0``,
+    ``col1`` and so on. Unnest the list to get one row each, as in pyspark.
+    Each row is still a single struct column, so select its fields to get
+    pyspark's separate columns. ``n`` must be an integer literal. Rows that
+    run out of values are padded with NULLs.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.stack(
+        ...         2, dfn.lit(1), dfn.lit(2), dfn.lit(3)
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        [{'col0': 1, 'col1': 2}, {'col0': 3, 'col1': None}]
+        >>> rows = r.unnest_columns("v")
+        >>> rows.collect_column("v").to_pylist()
+        [{'col0': 1, 'col1': 2}, {'col0': 3, 'col1': None}]
+        >>> rows.select(
+        ...     dfn.col("v")["col0"].alias("col0"),
+        ...     dfn.col("v")["col1"].alias("col1"),
+        ... ).to_pydict()
+        {'col0': [1, 3], 'col1': [2, None]}
+    """
+    return Expr(_f.stack(_coerce_i32(n).expr, *[c.expr for c in cols]))
 
 
 def if_(condition: Expr, if_true: Expr | Any, if_false: Expr | Any) -> Expr:
@@ -1370,6 +1415,29 @@ def rint(col: Expr) -> Expr:
     return Expr(_f.rint(col.expr))
 
 
+def bround(col: Expr, scale: Expr | int | None = None) -> Expr:
+    """Round to ``scale`` decimal places, rounding ties to the nearest even digit.
+
+    The scale must be a constant integer and defaults to zero. A negative
+    scale rounds to the left of the decimal point.
+
+    Examples:
+        >>> from datafusion.functions import spark
+        >>> df = dfn.SessionContext().from_pydict({"x": [1.25, 2.5, 3.5, 15.0]})
+        >>> whole = df.select(spark.bround(col("x")).alias("v"))
+        >>> whole.collect_column("v").to_pylist()
+        [1.0, 2.0, 4.0, 15.0]
+        >>> tenths = df.select(spark.bround(col("x"), scale=1).alias("v"))
+        >>> tenths.collect_column("v").to_pylist()
+        [1.2, 2.5, 3.5, 15.0]
+        >>> tens = df.select(spark.bround(col("x"), scale=-1).alias("v"))
+        >>> tens.collect_column("v").to_pylist()
+        [0.0, 0.0, 0.0, 20.0]
+    """
+    scale_expr = coerce_to_expr(scale) if scale is not None else _ZERO_I32
+    return Expr(_f.bround(col.expr, scale_expr.expr))
+
+
 def round(col: Expr, scale: Expr | int | None = None) -> Expr:
     """Spark ``round``: round to ``scale`` decimal places, HALF_UP rounding.
 
@@ -1818,6 +1886,87 @@ def soundex(col: Expr) -> Expr:
     return Expr(_f.soundex(col.expr))
 
 
+def encode(col: Expr, charset: Expr | str) -> Expr:
+    """Spark ``encode``: encode a string as binary in the character set ``charset``.
+
+    ``charset`` accepts a native ``str`` or an :class:`Expr`. Characters that
+    ``charset`` cannot represent become ``?``, as in Spark 3.5: ``"é"`` in
+    ``"US-ASCII"`` gives ``b"?"``. Spark 4 raises an error there by default.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.encode(dfn.lit("abc"), "UTF-16BE").alias("v"))
+        >>> r.collect_column("v")[0].as_py().hex()
+        '006100620063'
+    """
+    return Expr(_f.encode(col.expr, coerce_to_expr(charset).expr))
+
+
+def to_binary(col: Expr, format: Expr | str | None = None) -> Expr:
+    """Spark ``to_binary``: convert a string to binary according to ``format``.
+
+    ``format`` is one of ``"hex"``, ``"utf-8"``, ``"utf8"`` or ``"base64"``,
+    and defaults to ``"hex"``. A value that cannot be converted raises an
+    error. The format must be a constant, so unlike pyspark a bare ``str`` is
+    the format itself, not a column name.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.to_binary(dfn.lit("616263")).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        b'abc'
+
+        >>> r = df.select(
+        ...     dfn.functions.spark.to_binary(
+        ...         dfn.lit("616263"), format="utf-8"
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        b'616263'
+    """
+    args = [col.expr]
+    if format is not None:
+        args.append(coerce_to_expr(format).expr)
+    return Expr(_f.to_binary(*args))
+
+
+def try_to_binary(col: Expr, format: Expr | str | None = None) -> Expr:
+    """Spark ``try_to_binary``: like ``to_binary``, but NULL for invalid input.
+
+    ``format`` defaults to ``"hex"``. A value that cannot be converted, or a
+    constant string format that is not recognized, gives NULL. Other invalid
+    arguments still raise an error, such as a non-string format like
+    ``lit(1)``. As in :py:func:`to_binary`, the format must be a constant and
+    a bare ``str`` is the format itself, not a column name. A column passed
+    as ``format`` raises an error when the query runs, even when every value
+    in it is a valid format.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.try_to_binary(dfn.lit("xyz")).alias("v"))
+        >>> r.collect_column("v")[0].as_py() is None
+        True
+
+        >>> r = df.select(
+        ...     dfn.functions.spark.try_to_binary(
+        ...         dfn.lit("xyz"), format="utf-8"
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        b'xyz'
+    """
+    args = [col.expr]
+    if format is not None:
+        args.append(coerce_to_expr(format).expr)
+    return Expr(_f.try_to_binary(*args))
+
+
 def is_valid_utf8(str: Expr) -> Expr:
     """Spark ``is_valid_utf8``: true if the string is valid UTF-8.
 
@@ -1984,6 +2133,7 @@ __all__ = [
     # Bitmap
     "bitmap_count",
     "bitwise_not",
+    "bround",
     "ceil",
     "ceiling",
     "char",
@@ -2005,6 +2155,8 @@ __all__ = [
     "datediff",
     "datepart",
     "elt",
+    "encode",
+    "equal_null",
     "expm1",
     "factorial",
     "floor",
@@ -2058,14 +2210,17 @@ __all__ = [
     "soundex",
     "space",
     "spark_cast",
+    "stack",
     "str_to_map",
     "substr",
     "substring",
     "time_trunc",
+    "to_binary",
     "to_utc_timestamp",
     "trunc",
     "try_parse_url",
     "try_sum",
+    "try_to_binary",
     "try_url_decode",
     "unbase64",
     "unhex",
