@@ -161,6 +161,43 @@ def _not_an_iterable(name: str, value: object, noun: str) -> str:
     )
 
 
+def _not_a_pair(name: str, item: object, noun: str) -> str:
+    """Message for an item of a pair-shaped field that is not ``(name, value)``."""
+    return (
+        f"{name} must be an iterable of (name, {noun}) pairs, and {item!r} is "
+        f"not one. A {noun} is written with its name beside it — "
+        f'{name}=(("a_name", {noun}),) — and the inner parentheses are what '
+        "make the two into one pair."
+    )
+
+
+def _pair_name_not_a_str(name: str, pair_name: object, noun: str) -> str:
+    """Message for a pair whose first element is not the name."""
+    return (
+        f"The name in a {name} pair must be a str, not a "
+        f"{type(pair_name).__name__}. The name comes first: "
+        f'{name}=(("a_name", {noun}),).'
+    )
+
+
+def _as_pairs(name: str, components: tuple[Any, ...], noun: str) -> tuple[Any, ...]:
+    """Check every item of a pair-shaped field and normalize it to a tuple."""
+    pairs = []
+    for item in components:
+        # A str is iterable and unpacks into two characters, so a two-letter
+        # name would otherwise pass as a pair.
+        if isinstance(item, (str, bytes)):
+            raise TypeError(_not_a_pair(name, item, noun))
+        try:
+            pair_name, value = item
+        except (TypeError, ValueError):
+            raise TypeError(_not_a_pair(name, item, noun)) from None
+        if not isinstance(pair_name, str):
+            raise TypeError(_pair_name_not_a_str(name, pair_name, noun))
+        pairs.append((pair_name, value))
+    return tuple(pairs)
+
+
 _COMPONENT_NOUNS = {
     "logical_extension_codecs": "codec",
     "physical_extension_codecs": "codec",
@@ -178,6 +215,10 @@ Listing them here rather than marking each field is what leaves room for a
 future field that is not a collection and must not be normalized into a tuple.
 ``test_every_component_field_has_an_installer`` pins the contents.
 """
+
+_PAIR_FIELDS = frozenset({"udtfs", "table_providers"})
+"""The :py:data:`_COMPONENT_NOUNS` fields whose items are ``(name, value)`` pairs
+rather than bare components, so ``__post_init__`` checks that shape too."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -258,6 +299,14 @@ class SessionExtensionComponents:
         Traceback (most recent call last):
             ...
         TypeError: logical_extension_codecs must be an iterable of codec objects...
+
+        Tables and table functions carry their name beside the value, so there
+        the same mistake is a missing *inner* pair of parentheses:
+
+        >>> SessionExtensionComponents(udtfs=("expand", lambda: None))
+        Traceback (most recent call last):
+            ...
+        TypeError: udtfs must be an iterable of (name, table function) pairs...
     """
 
     logical_extension_codecs: tuple[LogicalExtensionCodecExportable, ...] = ()
@@ -375,6 +424,14 @@ class SessionExtensionComponents:
                 components = tuple(value)
             except TypeError:
                 raise TypeError(_not_an_iterable(name, value, noun)) from None
+            # The pair-shaped fields have a second version of the same mistake:
+            # `udtfs=("expand", func)` is one pair with its inner parentheses
+            # left off, and normalizes into two components rather than failing.
+            # Left unchecked it surfaces from `with_extensions` as
+            # `'function' object is not subscriptable`, which is the very thing
+            # this method exists to keep out of the caller's lap.
+            if name in _PAIR_FIELDS:
+                components = _as_pairs(name, components, noun)
             object.__setattr__(self, name, components)
 
 
