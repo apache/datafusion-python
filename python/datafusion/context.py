@@ -2320,9 +2320,17 @@ class SessionContext:
                 contributed.udtfs, "table function"
             )
         ]
-        # Imports each provider, resolves each name to the schema that will hold
-        # it, and refuses a name that is already taken or that a second
-        # declaration resolves onto.
+        # Bound to `new` for the same reason: the catalog getter is handed the
+        # logical codec its provider will serialize through. Unlike a table a
+        # catalog may replace one the session holds, so only names claimed
+        # twice within the call are refused.
+        catalogs = new.ctx._resolve_extension_catalogs(
+            _reject_repeated_names(contributed.catalog_providers, "catalog")
+        )
+        # After the catalogs, because a table may land in one of them. Imports
+        # each provider, resolves each name to the schema that will hold it, and
+        # refuses a name that is already taken or that a second declaration
+        # resolves onto.
         #
         # The pass below is not redundant with that last check, and neither
         # subsumes the other. Only the resolver knows that `Events` and
@@ -2331,14 +2339,8 @@ class SessionContext:
         # remedy. So the common case, two bundles writing the same name the
         # same way, gets the message that names both of them.
         tables = new.ctx._resolve_extension_tables(
-            _reject_repeated_names(contributed.table_providers, "table")
-        )
-        # Bound to `new` for the same reason: the catalog getter is handed the
-        # logical codec its provider will serialize through. Unlike a table a
-        # catalog may replace one the session holds, so only names claimed
-        # twice within the call are refused.
-        catalogs = new.ctx._resolve_extension_catalogs(
-            _reject_repeated_names(contributed.catalog_providers, "catalog")
+            _reject_repeated_names(contributed.table_providers, "table"),
+            catalogs,
         )
 
         # Rules accumulate, so there is no name to check and nothing to refuse

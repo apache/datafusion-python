@@ -1840,10 +1840,17 @@ impl PySessionContext {
     /// catalog and schema, so `Events`, `events` and `public.events` are one
     /// table under three spellings.
     ///
+    /// A destination in a catalog this same call declares is looked up in
+    /// `catalogs`, which has to win over the session: the commit registers
+    /// that catalog, so a schema taken from the one it displaces would accept
+    /// the table and then be dropped with it. The same lookup is what lets a
+    /// bundle declare a new catalog and a table inside it.
+    ///
     /// **Writes nothing.**
     pub fn _resolve_extension_tables<'py>(
         slf: &Bound<'py, Self>,
         tables: Vec<(String, Bound<'py, PyAny>)>,
+        catalogs: PyRef<'_, PyResolvedCatalogs>,
     ) -> PyDataFusionResult<PyResolvedTables> {
         let session = slf.clone().into_bound_py_any(slf.py())?;
         let state = slf.borrow().ctx.state();
@@ -1864,10 +1871,25 @@ impl PySessionContext {
             let reference = TableReference::from(name.as_str());
             let table_name = reference.table().to_owned();
             let destination = reference.clone().resolve(&default_catalog, &default_schema);
-            let schema = state.schema_for_ref(reference)?;
+            let declared_catalog = catalogs
+                .catalogs
+                .iter()
+                .find(|(catalog, _)| catalog.as_str() == destination.catalog.as_ref());
+            let schema = match declared_catalog {
+                Some((catalog, provider)) => {
+                    provider.schema(&destination.schema).ok_or_else(|| {
+                        exec_datafusion_err!(
+                            "Resolving the declared table {name}: the declared catalog \
+                             {catalog} has no schema named {}",
+                            destination.schema
+                        )
+                    })?
+                }
+                None => state.schema_for_ref(reference)?,
+            };
             // Checked against the schema rather than against this call's own
-            // list, so a name the session already holds is caught too. Both
-            // are the same error to a caller.
+            // list, so a name the destination already holds is caught too,
+            // whether the session or a declared catalog brought it.
             if schema.table_exist(&table_name) {
                 return Err(exec_datafusion_err!(
                     "An extension declared a table named {name}, which is already registered"

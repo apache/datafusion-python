@@ -382,7 +382,8 @@ class SessionExtensionComponents:
     :py:class:`~datafusion.catalog.Table`, a
     :py:class:`~datafusion.dataframe.DataFrame`, or a PyArrow dataset. Names may
     be qualified (``"cat.schema.events"``); an unqualified one lands in the
-    session's default schema.
+    session's default schema. The catalog may be one declared in the same call
+    — see :ref:`extension_table_in_declared_catalog`.
 
     Bound to the finished context for the same reason as :py:attr:`udtfs`.
 

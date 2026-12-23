@@ -291,6 +291,22 @@ def test_a_declared_catalog_is_queryable():
     assert result[0].num_rows > 0
 
 
+def test_a_table_can_be_declared_inside_a_declared_catalog():
+    """The table is inserted through the catalog's own foreign schema provider."""
+
+    class TableBundle:
+        def __datafusion_session_components__(self, ctx) -> SessionExtensionComponents:
+            table = ctx.from_pydict({"a": [1, 2, 3]}).into_view()
+            return SessionExtensionComponents(
+                table_providers=(("declared_catalog.my_schema.extra", table),)
+            )
+
+    ctx = SessionContext().with_extensions(TableBundle(), MyCatalogExtension())
+
+    result = ctx.sql("SELECT sum(a) FROM declared_catalog.my_schema.extra").collect()
+    assert result[0].column(0)[0].as_py() == 6
+
+
 def test_four_libraries_install_in_one_call():
     """The whole point, across a real FFI boundary.
 

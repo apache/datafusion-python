@@ -131,9 +131,10 @@ A call therefore splits into four steps, of which only the last writes:
    live on that handle rather than on the session, so this step writes nothing
    to the session even though it can fail on a bad capsule or a duplicate id.
 3. **Resolve.** Every declared function is wrapped and every name is checked,
-   every declared table has its provider imported and its destination schema
-   resolved, every declared catalog has its provider imported, and every
-   declared physical optimizer rule has its capsule imported. Then every
+   every declared catalog has its provider imported, every declared table has
+   its provider imported and its destination schema resolved — against the
+   declared catalogs first, then the session's — and every declared physical
+   optimizer rule has its capsule imported. Then every
    `__datafusion_session_planner__` runs, in argument order, against the
    completed chains, and each supplied planner is imported as it is returned.
 4. **Commit.** The tables are inserted, the planner is bound, the catalogs are

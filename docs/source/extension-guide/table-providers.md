@@ -65,6 +65,15 @@ exists — so replacing one is the usual way a library backs a session with its
 own metadata. Only two bundles claiming the same catalog name in one call is
 refused.
 
+(extension_table_in_declared_catalog)=
+
+A table may be declared inside a catalog declared in the same call, by your
+bundle or another one, in any argument order. Its name is resolved against the
+declared catalog rather than the one the session holds, so when a call replaces
+`datafusion`, an unqualified table name in that call lands in the replacement.
+The replacement therefore has to provide the schema the name asks for —
+`public`, unless the session was configured otherwise — or the call is refused.
+
 Start with a table provider. Reach for the schema and catalog levels when your
 data source has its own namespace that should be browsable rather than
 registered table by table, and for the provider list only when your library is

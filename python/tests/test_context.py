@@ -1948,8 +1948,8 @@ class _Schema(datafusion.catalog.SchemaProvider):
 
 
 class _Catalog(datafusion.catalog.CatalogProvider):
-    def __init__(self, table):
-        self.schemas = {"s": _Schema(table)}
+    def __init__(self, table, schema="s"):
+        self.schemas = {schema: _Schema(table)}
 
     def schema_names(self) -> set[str]:
         return set(self.schemas)
@@ -2022,6 +2022,80 @@ def test_with_extensions_allows_replacing_an_existing_catalog(ctx):
         .as_py()
         == 6
     )
+
+
+@pytest.mark.parametrize("catalog_first", [True, False])
+@pytest.mark.parametrize(
+    ("catalog", "name"),
+    [
+        ("datafusion", "events"),
+        ("datafusion", "datafusion.public.events"),
+        ("engine", "engine.public.events"),
+    ],
+)
+def test_with_extensions_puts_a_table_in_a_catalog_from_the_same_call(
+    ctx, catalog, name, catalog_first
+):
+    """A declared table lands in the declared catalog, not the one it displaces.
+
+    Resolving the table against the session alone finds the catalog about to be
+    replaced, or none at all: the first loses the table with no error, and the
+    second refuses a bundle that ships a catalog and a table inside it.
+    """
+    held = ctx.from_pydict({"a": [0]}).into_view()
+    table = ctx.from_pydict({"a": [1, 2, 3]}).into_view()
+    extensions = [
+        _CatalogExtension(catalog_providers=((catalog, _Catalog(held, "public")),)),
+        _TableExtension(table_providers=((name, table),)),
+    ]
+    if not catalog_first:
+        extensions.reverse()
+
+    result = ctx.with_extensions(*extensions)
+
+    batches = result.sql(f"SELECT sum(a) FROM {name}").collect()
+    assert batches[0].column(0)[0].as_py() == 6
+
+
+def test_with_extensions_ignores_a_table_name_only_the_displaced_catalog_holds(ctx):
+    """A name is taken or free according to the catalog the call leaves behind."""
+    ctx.from_pydict({"a": [0]}, name="events")
+    held = ctx.from_pydict({"a": [0]}).into_view()
+    table = ctx.from_pydict({"a": [1, 2, 3]}).into_view()
+
+    result = ctx.with_extensions(
+        _CatalogExtension(
+            catalog_providers=(("datafusion", _Catalog(held, "public")),)
+        ),
+        _TableExtension(table_providers=(("events", table),)),
+    )
+
+    batches = result.sql("SELECT sum(a) FROM events").collect()
+    assert batches[0].column(0)[0].as_py() == 6
+
+
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        ("engine.public.t", r"already registered"),
+        ("engine.nope.events", r"declared catalog engine has no schema named nope"),
+    ],
+)
+def test_with_extensions_rejects_a_table_a_declared_catalog_cannot_take(
+    ctx, name, message
+):
+    """The two refusals tables get from the session apply to a declared catalog."""
+    held = ctx.from_pydict({"a": [0]}).into_view()
+
+    with pytest.raises(Exception, match=message):
+        ctx.with_extensions(
+            _CatalogExtension(
+                catalog_providers=(("engine", _Catalog(held, "public")),)
+            ),
+            _TableExtension(table_providers=((name, held),)),
+        )
+
+    assert "engine" not in ctx.catalog_names()
 
 
 def test_with_extensions_registers_no_catalog_when_a_later_hook_raises(ctx):
