@@ -172,6 +172,21 @@ class SimpleWindowCount(WindowEvaluator):
         return pa.array([self.base + i for i in range(num_rows)])
 
 
+class NonArrayEvaluateAll(WindowEvaluator):
+    def evaluate_all(self, values: list[pa.Array], num_rows: int) -> pa.Array:
+        return [0] * num_rows
+
+
+class NonArrayEvaluateAllWithRank(WindowEvaluator):
+    def include_rank(self) -> bool:
+        return True
+
+    def evaluate_all_with_rank(
+        self, num_rows: int, ranks_in_partition: list[tuple[int, int]]
+    ) -> pa.Array:
+        return [0] * num_rows
+
+
 class NotSubclassOfWindowEvaluator:
     pass
 
@@ -223,6 +238,18 @@ def test_udwf_errors_with_message():
         udwf(
             NotSubclassOfWindowEvaluator, pa.int64(), pa.int64(), volatility="immutable"
         )
+
+
+@pytest.mark.parametrize(
+    "evaluator", [NonArrayEvaluateAll, NonArrayEvaluateAllWithRank]
+)
+def test_udwf_non_array_result(count_window_df, evaluator):
+    """Test that a non-array result raises an error instead of panicking."""
+    window_func = udwf(evaluator, pa.int64(), pa.int64(), volatility="immutable")
+
+    df = count_window_df.select(window_func(column("a")))
+    with pytest.raises(Exception, match=r"Expected instance of pyarrow\.lib\.Array"):
+        df.collect()
 
 
 def test_udwf_basic_usage(count_window_df):
