@@ -17,6 +17,7 @@
 
 """Tests for the Spark-compatible function bindings."""
 
+import datetime as dt
 import math
 
 import pyarrow as pa
@@ -426,6 +427,90 @@ def test_native_literal_make_interval(df):
         df, spark.make_dt_interval(days=1, hours=2, mins=3, secs=4.5)
     ) == dt.timedelta(days=1, seconds=7384, microseconds=500000)
     assert _val(df, spark.make_interval(years=1)).months == 12
+
+
+@pytest.mark.parametrize(
+    ("expr_factory", "expected"),
+    [
+        (lambda: spark.date_from_unix_date(1), dt.date(1970, 1, 2)),
+        (lambda: spark.date_from_unix_date(lit(-1)), dt.date(1969, 12, 31)),
+        (lambda: spark.date_from_unix_date(days=1000), dt.date(1972, 9, 27)),
+        (lambda: spark.date_from_unix_date(lit(None).cast(pa.int32())), None),
+        (
+            lambda: spark.dayname(
+                lit(pa.scalar(dt.date(2024, 3, 15), type=pa.date32()))
+            ),
+            "Fri",
+        ),
+        (
+            lambda: spark.dayofweek(
+                lit(pa.scalar(dt.date(2024, 3, 15), type=pa.date32()))
+            ),
+            6,
+        ),
+        (lambda: spark.dayofweek(spark.make_date(2024, 3, 17)), 1),
+        (lambda: spark.make_date(2020, 1, 15), dt.date(2020, 1, 15)),
+        (
+            lambda: spark.make_date(year=lit(2020), month=lit(2), day=lit(29)),
+            dt.date(2020, 2, 29),
+        ),
+        (
+            lambda: spark.make_date(2020, 1, lit(None).cast(pa.int32())),
+            None,
+        ),
+        (lambda: spark.make_time(6, 30, 45.887), dt.time(6, 30, 45, 887000)),
+        (
+            lambda: spark.make_time(hour=lit(23), minute=lit(59), second=59.999999),
+            dt.time(23, 59, 59, 999999),
+        ),
+        (
+            lambda: spark.timestamp_micros(1230219000123456),
+            dt.datetime(2008, 12, 25, 15, 30, 0, 123456, tzinfo=dt.timezone.utc),
+        ),
+        (lambda: spark.timestamp_micros(lit(None).cast(pa.int64())), None),
+    ],
+)
+def test_datetime(df, expr_factory, expected):
+    assert _val(df, expr_factory()) == expected
+
+
+def test_datetime_columns():
+    import datetime as dt
+
+    ctx = SessionContext()
+    df = ctx.from_pydict(
+        {
+            "days": [0, 1, -1, None],
+            "year": [2020, 2024, 2024, 2024],
+            "month": [1, 2, 3, 3],
+            "day": [1, 29, 17, None],
+            "us": [0, 1, -1, None],
+        }
+    )
+    days = spark.date_from_unix_date(col("days"))
+    date = spark.make_date(col("year"), col("month"), col("day"))
+    us = spark.timestamp_micros(col("us"))
+    out = df.select(
+        days.alias("day_from_days"),
+        spark.dayname(date).alias("name"),
+        spark.dayofweek(date).alias("dow"),
+        us.alias("ts"),
+    ).collect()
+    table = pa.Table.from_batches(out)
+    assert table.column("day_from_days").to_pylist() == [
+        dt.date(1970, 1, 1),
+        dt.date(1970, 1, 2),
+        dt.date(1969, 12, 31),
+        None,
+    ]
+    assert table.column("name").to_pylist() == ["Wed", "Thu", "Sun", None]
+    assert table.column("dow").to_pylist() == [4, 5, 1, None]
+    assert table.column("ts").to_pylist() == [
+        dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc),
+        dt.datetime(1970, 1, 1, 0, 0, 0, 1, tzinfo=dt.timezone.utc),
+        dt.datetime(1969, 12, 31, 23, 59, 59, 999999, tzinfo=dt.timezone.utc),
+        None,
+    ]
 
 
 def test_str_to_map_pyspark_param_names(df):

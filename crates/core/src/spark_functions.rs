@@ -174,6 +174,12 @@ spark_expr_fn!(unix_date, dt);
 spark_expr_fn!(unix_micros, ts);
 spark_expr_fn!(unix_millis, ts);
 spark_expr_fn!(unix_seconds, ts);
+spark_expr_fn!(date_from_unix_date, days);
+spark_expr_fn!(dayname, arg1);
+spark_expr_fn!(dayofweek, arg1);
+spark_expr_fn!(make_date, year month day);
+spark_expr_fn!(make_time, hour minute second);
+spark_expr_fn!(timestamp_micros, microseconds);
 spark_expr_fn!(weekday, arg1);
 
 // ---------------------------------------------------------------------------
@@ -344,6 +350,12 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(unix_micros))?;
     m.add_wrapped(wrap_pyfunction!(unix_millis))?;
     m.add_wrapped(wrap_pyfunction!(unix_seconds))?;
+    m.add_wrapped(wrap_pyfunction!(date_from_unix_date))?;
+    m.add_wrapped(wrap_pyfunction!(dayname))?;
+    m.add_wrapped(wrap_pyfunction!(dayofweek))?;
+    m.add_wrapped(wrap_pyfunction!(make_date))?;
+    m.add_wrapped(wrap_pyfunction!(make_time))?;
+    m.add_wrapped(wrap_pyfunction!(timestamp_micros))?;
     m.add_wrapped(wrap_pyfunction!(weekday))?;
     // Hash
     m.add_wrapped(wrap_pyfunction!(crc32))?;
