@@ -1415,6 +1415,29 @@ def rint(col: Expr) -> Expr:
     return Expr(_f.rint(col.expr))
 
 
+def bround(col: Expr, scale: Expr | int | None = None) -> Expr:
+    """Round to ``scale`` decimal places, rounding ties to the nearest even digit.
+
+    The scale must be a constant integer and defaults to zero. A negative
+    scale rounds to the left of the decimal point.
+
+    Examples:
+        >>> from datafusion.functions import spark
+        >>> df = dfn.SessionContext().from_pydict({"x": [1.25, 2.5, 3.5, 15.0]})
+        >>> whole = df.select(spark.bround(col("x")).alias("v"))
+        >>> whole.collect_column("v").to_pylist()
+        [1.0, 2.0, 4.0, 15.0]
+        >>> tenths = df.select(spark.bround(col("x"), scale=1).alias("v"))
+        >>> tenths.collect_column("v").to_pylist()
+        [1.2, 2.5, 3.5, 15.0]
+        >>> tens = df.select(spark.bround(col("x"), scale=-1).alias("v"))
+        >>> tens.collect_column("v").to_pylist()
+        [0.0, 0.0, 0.0, 20.0]
+    """
+    scale_expr = coerce_to_expr(scale) if scale is not None else _ZERO_I32
+    return Expr(_f.bround(col.expr, scale_expr.expr))
+
+
 def round(col: Expr, scale: Expr | int | None = None) -> Expr:
     """Spark ``round``: round to ``scale`` decimal places, HALF_UP rounding.
 
@@ -2110,6 +2133,7 @@ __all__ = [
     # Bitmap
     "bitmap_count",
     "bitwise_not",
+    "bround",
     "ceil",
     "ceiling",
     "char",

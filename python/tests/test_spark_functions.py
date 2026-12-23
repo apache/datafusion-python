@@ -18,6 +18,7 @@
 """Tests for the Spark-compatible function bindings."""
 
 import math
+from decimal import Decimal
 
 import pyarrow as pa
 import pytest
@@ -76,6 +77,13 @@ def _dt(*args):
         (lambda: spark.pmod(lit(-1), lit(3)), 2),
         (lambda: spark.rint(lit(2.5)), 2.0),
         (lambda: spark.round(lit(2.5), lit(0)), 3.0),
+        (lambda: spark.bround(lit(2.5)), 2.0),
+        (lambda: spark.bround(lit(3.5)), 4.0),
+        (lambda: spark.bround(lit(-2.5)), -2.0),
+        (lambda: spark.bround(lit(1.25), scale=1), 1.2),
+        (lambda: spark.bround(lit(15), scale=lit(-1)), 20),
+        (lambda: spark.bround(lit(Decimal("1.35")), scale=1), Decimal("1.4")),
+        (lambda: spark.bround(lit(pa.scalar(None, type=pa.float64()))), None),
         (lambda: spark.negative(lit(3)), -3),
         (lambda: spark.atan2(lit(1.0), lit(1.0)), 0.7853981633974483),
         (lambda: spark.atan2(0.0, -1.0), 3.141592653589793),

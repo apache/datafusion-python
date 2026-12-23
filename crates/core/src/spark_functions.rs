@@ -205,6 +205,7 @@ spark_expr_fn!(str_to_map, text pair_delim key_value_delim);
 
 spark_expr_fn!(abs, arg1);
 spark_expr_fn!(atan2, arg1 arg2);
+spark_expr_fn!(bround, value scale);
 spark_expr_fn!(ceil, arg1);
 spark_expr_fn!(expm1, arg1);
 spark_expr_fn!(factorial, arg1);
@@ -359,6 +360,7 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Math
     m.add_wrapped(wrap_pyfunction!(abs))?;
     m.add_wrapped(wrap_pyfunction!(atan2))?;
+    m.add_wrapped(wrap_pyfunction!(bround))?;
     m.add_wrapped(wrap_pyfunction!(ceil))?;
     m.add_wrapped(wrap_pyfunction!(expm1))?;
     m.add_wrapped(wrap_pyfunction!(factorial))?;
