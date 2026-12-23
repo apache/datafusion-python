@@ -848,10 +848,9 @@ def date_trunc(format: Expr | str, timestamp: Expr) -> Expr:
 
 
 def time_trunc(unit: Expr | str, time: Expr) -> Expr:
-    """Spark ``time_trunc``: truncate time value to unit ``fmt``.
+    """Spark ``time_trunc``: truncate a time value to the specified unit.
 
-    A bare ``str`` ``unit`` is treated as a column name (matching pyspark),
-    not a literal; pass :func:`~datafusion.lit` for a literal unit.
+    ``unit`` accepts a string literal such as ``"hour"`` or a literal :class:`Expr`.
 
     Examples:
         >>> import pyarrow as pa
@@ -860,11 +859,11 @@ def time_trunc(unit: Expr | str, time: Expr) -> Expr:
         >>> df = ctx.from_pydict({"x": [1]})
         >>> t = dfn.lit(pa.scalar(time(14, 30, 45), type=pa.time64('us')))
         >>> r = df.select(
-        ...     dfn.functions.spark.time_trunc(dfn.lit("hour"), t).alias("v"))
+        ...     dfn.functions.spark.time_trunc("hour", t).alias("v"))
         >>> r.collect_column("v")[0].as_py()
         datetime.time(14, 0)
     """
-    return Expr(_f.time_trunc(_to_raw_expr(unit), time.expr))
+    return Expr(_f.time_trunc(coerce_to_expr(unit).expr, time.expr))
 
 
 def trunc(date: Expr, format: Expr | str) -> Expr:
