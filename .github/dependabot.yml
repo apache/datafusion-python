@@ -26,6 +26,22 @@ updates:
       day: "saturday"
     open-pull-requests-limit: 20
     target-branch: main
+    groups:
+      # arrow must match the version the datafusion crates depend on.
+      arrow-datafusion:
+        patterns:
+          - "arrow*"
+          - "datafusion*"
+      pyo3:
+        patterns:
+          - "pyo3*"
+      prost:
+        patterns:
+          - "prost*"
+      cargo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -34,3 +50,22 @@ updates:
       day: "sunday"
     open-pull-requests-limit: 20
     target-branch: main
+    groups:
+      # Also keeps github/codeql-action/init and /analyze on the same version.
+      github-actions:
+        patterns:
+          - "*"
+
+  # Security updates only; a limit of 0 turns off version updates.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+    open-pull-requests-limit: 0
+    target-branch: main
+    groups:
+      uv-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
