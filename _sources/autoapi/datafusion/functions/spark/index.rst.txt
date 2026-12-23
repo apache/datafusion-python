@@ -40,6 +40,7 @@ Functions
    datafusion.functions.spark.bitmap_bucket_number
    datafusion.functions.spark.bitmap_count
    datafusion.functions.spark.bitwise_not
+   datafusion.functions.spark.bround
    datafusion.functions.spark.ceil
    datafusion.functions.spark.ceiling
    datafusion.functions.spark.char
@@ -374,6 +375,28 @@ Module Contents
    >>> r = df.select(dfn.functions.spark.bitwise_not(dfn.lit(0)).alias("v"))
    >>> r.collect_column("v")[0].as_py()
    -1
+
+
+.. py:function:: bround(col: datafusion.expr.Expr, scale: datafusion.expr.Expr | int | None = None) -> datafusion.expr.Expr
+
+   Round to ``scale`` decimal places, rounding ties to the nearest even digit.
+
+   The scale must be a constant integer and defaults to zero. A negative
+   scale rounds to the left of the decimal point.
+
+   .. rubric:: Examples
+
+   >>> from datafusion.functions import spark
+   >>> df = dfn.SessionContext().from_pydict({"x": [1.25, 2.5, 3.5, 15.0]})
+   >>> whole = df.select(spark.bround(col("x")).alias("v"))
+   >>> whole.collect_column("v").to_pylist()
+   [1.0, 2.0, 4.0, 15.0]
+   >>> tenths = df.select(spark.bround(col("x"), scale=1).alias("v"))
+   >>> tenths.collect_column("v").to_pylist()
+   [1.2, 2.5, 3.5, 15.0]
+   >>> tens = df.select(spark.bround(col("x"), scale=-1).alias("v"))
+   >>> tens.collect_column("v").to_pylist()
+   [0.0, 0.0, 0.0, 20.0]
 
 
 .. py:function:: ceil(col: datafusion.expr.Expr) -> datafusion.expr.Expr
