@@ -676,9 +676,26 @@ Module Contents
 
       :param partitions: :py:class:`pa.RecordBatch` partitions to register.
       :param name: Resultant dataframe name.
-      :param schema: Schema for the partitions.
+      :param schema: Schema for the partitions. If omitted, the schema of the
+                     first record batch is used.
 
-      :returns: DataFrame representation of the SQL query.
+      :returns: DataFrame representation of the partitions.
+
+      :raises ValueError: If ``schema`` is omitted and no partition contains a
+          record batch.
+
+      .. rubric:: Examples
+
+      >>> ctx = dfn.SessionContext()
+      >>> batch = pa.RecordBatch.from_pydict({"a": [1, 2, 3]})
+      >>> ctx.create_dataframe([[batch]]).to_pydict()
+      {'a': [1, 2, 3]}
+
+      Pass ``schema`` when there are no record batches:
+
+      >>> schema = pa.schema([("a", pa.int64())])
+      >>> ctx.create_dataframe([[]], schema=schema).count()
+      0
 
 
 
