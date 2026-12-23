@@ -206,6 +206,7 @@ _COMPONENT_NOUNS = {
     "udwfs": "function",
     "udtfs": "table function",
     "table_providers": "table",
+    "catalog_providers": "catalog",
     "physical_optimizer_rules": "optimizer rule",
 }
 """Fields of :py:class:`SessionExtensionComponents` holding a tuple of
@@ -216,7 +217,7 @@ future field that is not a collection and must not be normalized into a tuple.
 ``test_every_component_field_has_an_installer`` pins the contents.
 """
 
-_PAIR_FIELDS = frozenset({"udtfs", "table_providers"})
+_PAIR_FIELDS = frozenset({"udtfs", "table_providers", "catalog_providers"})
 """The :py:data:`_COMPONENT_NOUNS` fields whose items are ``(name, value)`` pairs
 rather than bare components, so ``__post_init__`` checks that shape too."""
 
@@ -381,7 +382,8 @@ class SessionExtensionComponents:
     :py:class:`~datafusion.catalog.Table`, a
     :py:class:`~datafusion.dataframe.DataFrame`, or a PyArrow dataset. Names may
     be qualified (``"cat.schema.events"``); an unqualified one lands in the
-    session's default schema.
+    session's default schema. The catalog may be one declared in the same call
+    — see :ref:`extension_table_in_declared_catalog`.
 
     Bound to the finished context for the same reason as :py:attr:`udtfs`.
 
@@ -391,6 +393,19 @@ class SessionExtensionComponents:
     lands, even where
     :py:meth:`~datafusion.context.SessionContext.register_table` would have
     replaced: see :ref:`extension_bundles_collisions`.
+    """
+
+    catalog_providers: tuple[tuple[str, Any], ...] = ()
+    """Catalogs to register, as ``(name, provider)`` pairs.
+
+    Anything
+    :py:meth:`~datafusion.context.SessionContext.register_catalog_provider`
+    accepts. Bound to the finished context like :py:attr:`table_providers`.
+
+    Two extensions claiming one name in the same call is refused. Replacing a
+    catalog the session already has is not — the default ``datafusion`` catalog
+    always exists, and swapping it is the usual way a library backs a session
+    with its own metadata.
     """
 
     physical_optimizer_rules: tuple[PhysicalOptimizerRuleExportable, ...] = ()

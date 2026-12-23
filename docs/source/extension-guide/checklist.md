@@ -60,7 +60,7 @@ publish. Each links to the page that explains it.
 ## Bundles and planners
 
 - [ ] **You ship a bundle, not loose pieces**, if you have codecs, functions,
-      tables, optimizer rules, or a planner.
+      tables, catalogs, optimizer rules, or a planner.
       → {ref}`extension_bundles`
 - [ ] **Your bundle is configuration-only.** Fresh components on every call,
       no cached bound components, no retaining the context passed in, no

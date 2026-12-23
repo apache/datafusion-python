@@ -199,6 +199,9 @@ class _Contributions(NamedTuple):
     table_providers: list[tuple[int, object, Any]]
     """Declared tables as ``(position, extension, (name, provider))``."""
 
+    catalog_providers: list[tuple[int, object, Any]]
+    """Declared catalogs, as :py:attr:`table_providers`."""
+
     physical_optimizer_rules: list[tuple[object, Any]]
     """Declared optimizer rules as ``(extension, rule)``.
 
@@ -243,7 +246,7 @@ def _collect_contributions(
             )
             raise TypeError(msg)
 
-    contributed = _Contributions([], [], [], [], [], [], [], [])
+    contributed = _Contributions([], [], [], [], [], [], [], [], [])
     for position, extension in enumerate(extensions):
         if not isinstance(extension, _extensions.SessionComponentsExportable):
             continue
@@ -263,6 +266,7 @@ def _collect_contributions(
             (contributed.udwfs, components.udwfs),
             (contributed.udtfs, components.udtfs),
             (contributed.table_providers, components.table_providers),
+            (contributed.catalog_providers, components.catalog_providers),
         ):
             declared.extend((position, extension, item) for item in items)
         contributed.physical_optimizer_rules.extend(
@@ -2223,17 +2227,17 @@ class SessionContext:
                 capsule getter, or if a declared optimizer rule does not expose
                 its capsule getter.
             ValueError: If two codecs claim the same id, if one call declares a
-                table, or a function of one kind, under the same name twice, or
-                if a getter returns a capsule of the wrong kind. See
+                table, a catalog, or a function of one kind, under the same name
+                twice, or if a getter returns a capsule of the wrong kind. See
                 :py:meth:`with_logical_extension_codec` for how ids are
                 assigned.
             RuntimeError: If a getter is present but returns something that is
                 not a ``PyCapsule`` at all. The message comes from the importer
                 and does not name the bundle, because by then the declaration
                 has already been accepted as the right shape.
-            Exception: If a declared table cannot be resolved — the name is
-                already registered, two declarations resolve to one table, the
-                schema is unknown, or the value is not a table.
+            Exception: If a declared table or catalog cannot be resolved —
+                name taken, two declarations resolving to one table, unknown
+                schema, value not a table, or a capsule of the wrong kind.
 
         Examples:
             The returned handle is a different object sharing one session, and
@@ -2316,9 +2320,17 @@ class SessionContext:
                 contributed.udtfs, "table function"
             )
         ]
-        # Imports each provider, resolves each name to the schema that will hold
-        # it, and refuses a name that is already taken or that a second
-        # declaration resolves onto.
+        # Bound to `new` for the same reason: the catalog getter is handed the
+        # logical codec its provider will serialize through. Unlike a table a
+        # catalog may replace one the session holds, so only names claimed
+        # twice within the call are refused.
+        catalogs = new.ctx._resolve_extension_catalogs(
+            _reject_repeated_names(contributed.catalog_providers, "catalog")
+        )
+        # After the catalogs, because a table may land in one of them. Imports
+        # each provider, resolves each name to the schema that will hold it, and
+        # refuses a name that is already taken or that a second declaration
+        # resolves onto.
         #
         # The pass below is not redundant with that last check, and neither
         # subsumes the other. Only the resolver knows that `Events` and
@@ -2327,7 +2339,8 @@ class SessionContext:
         # remedy. So the common case, two bundles writing the same name the
         # same way, gets the message that names both of them.
         tables = new.ctx._resolve_extension_tables(
-            _reject_repeated_names(contributed.table_providers, "table")
+            _reject_repeated_names(contributed.table_providers, "table"),
+            catalogs,
         )
 
         # Rules accumulate, so there is no name to check and nothing to refuse
@@ -2338,12 +2351,13 @@ class SessionContext:
         )
 
         # Phase two: run the planner hooks, then bind the planner and install
-        # the rules. Each hook runs against `new`, which carries the final
-        # chains, so a planner captured there never sees a partial codec set.
-        # The hook loop and the guard that skips the rebind for a call that
-        # installs nothing live on the Rust side -- see `_commit_extensions`.
-        # The list is narrowed with the same check the validation above uses, so
-        # one predicate decides both what is admitted and what is called.
+        # everything resolved above except the functions. Each hook runs against
+        # `new`, which carries the final chains, so a planner captured there
+        # never sees a partial codec set. The hook loop and the guard that skips
+        # the rebind for a call that installs nothing live on the Rust side --
+        # see `_commit_extensions`. The list is narrowed with the same check the
+        # validation above uses, so one predicate decides both what is admitted
+        # and what is called.
         new.ctx._commit_extensions(
             [
                 e
@@ -2353,6 +2367,7 @@ class SessionContext:
             new,
             bool(contributed.logical_codecs or contributed.physical_codecs),
             tables,
+            catalogs,
             rules,
         )
 
