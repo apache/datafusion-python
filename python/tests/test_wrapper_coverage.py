@@ -39,6 +39,11 @@ PRIVATE_SUPPORT_METHODS = frozenset(
         # methods once this returns.
         "_install_extension_codecs",
         "_commit_extensions",
+        # Physical optimizer rules import their capsules in a separate step,
+        # so the call can still fail without leaving the session
+        # half-installed; the commit itself is a `_commit_extensions`
+        # parameter.
+        "_resolve_extension_physical_optimizer_rules",
     }
 )
 

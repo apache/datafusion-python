@@ -21,8 +21,8 @@
 
 # Extension bundles
 
-If your library ships codecs, functions, or a query planner, expose a **bundle**
-and let callers install it with
+If your library ships codecs, functions, physical optimizer rules, or a query
+planner, expose a **bundle** and let callers install it with
 {py:meth}`~datafusion.SessionContext.with_extensions`. This is the recommended
 way to package an extension, and the rest of this page explains what the
 bundle protocol asks of you and why.
@@ -330,6 +330,10 @@ Four cases this does *not* catch:
   its aliases as well as its name, but only the names are checked. A function
   whose alias matches another declared function's name replaces it, or is
   replaced by it, with nothing raised.
+
+Physical optimizer rules are exempt from all of this: they accumulate rather
+than replace, so two bundles contributing one each is the normal case and there
+is nothing to refuse. See {doc}`other-components`.
 
 Your caller cannot rename your function, so stay out of the way: prefix the
 names with something tied to your library.

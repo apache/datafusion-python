@@ -193,6 +193,12 @@ class _Contributions(NamedTuple):
     udwfs: list[tuple[int, object, Any]]
     """Declared window functions, as :py:attr:`udfs`."""
 
+    physical_optimizer_rules: list[tuple[object, Any]]
+    """Declared optimizer rules as ``(extension, rule)``.
+
+    No position, because rules accumulate and so never collide.
+    """
+
 
 def _collect_contributions(
     extensions: tuple[object, ...],
@@ -231,7 +237,7 @@ def _collect_contributions(
             )
             raise TypeError(msg)
 
-    contributed = _Contributions([], [], [], [], [])
+    contributed = _Contributions([], [], [], [], [], [])
     for position, extension in enumerate(extensions):
         if not isinstance(extension, _extensions.SessionComponentsExportable):
             continue
@@ -251,6 +257,9 @@ def _collect_contributions(
             (contributed.udwfs, components.udwfs),
         ):
             declared.extend((position, extension, item) for item in functions)
+        contributed.physical_optimizer_rules.extend(
+            (extension, rule) for rule in components.physical_optimizer_rules
+        )
     return contributed
 
 
@@ -319,6 +328,38 @@ def _resolve_declared_functions(
         claimed[name] = (position, extension)
         resolved.append(wrapped)
     return resolved
+
+
+def _resolve_declared_rules(declared: list[tuple[object, Any]], resolve: Any) -> Any:
+    """Import the capsule of every physical optimizer rule an extension declared.
+
+    There is no name to check — rules accumulate — so unlike
+    :py:func:`_resolve_declared_functions` this only refuses a declaration that
+    cannot be a rule. The getter is looked for here rather than left to the
+    importer so that the error names the bundle that declared it; a caller who
+    passed four bundles cannot otherwise tell which one is at fault.
+
+    Args:
+        declared: ``(extension, rule)`` pairs in declaration order.
+        resolve: The primitive that imports a list of rules at once, returning
+            an opaque object for the commit step.
+
+    Returns:
+        The imported rules, opaque, in declaration order.
+
+    Raises:
+        TypeError: If a declaration does not expose
+            ``__datafusion_physical_optimizer_rule__``.
+    """
+    for extension, rule in declared:
+        if not hasattr(rule, "__datafusion_physical_optimizer_rule__"):
+            msg = (
+                "A declared optimizer rule must expose "
+                f"__datafusion_physical_optimizer_rule__, got {rule!r} "
+                f"from {extension!r}"
+            )
+            raise TypeError(msg)
+    return resolve([rule for _, rule in declared])
 
 
 class SessionConfig:
@@ -2003,7 +2044,8 @@ class SessionContext:
         PyCapsule, typically produced by a separate compiled extension. The
         underlying :class:`SessionState` is rebuilt from its current state
         with the new rule appended, so previously registered tables, UDFs,
-        and catalogs are preserved.
+        and catalogs are preserved. Prepared statements are not — see
+        :ref:`extension_rule_rebuild`.
 
         Args:
             rule: Object exposing ``__datafusion_physical_optimizer_rule__``,
@@ -2094,10 +2136,14 @@ class SessionContext:
 
         Nothing is written to the session until every hook has returned and
         every component has been validated, so a hook that raises leaves the
-        session as it was. Declared functions register after the planner is
-        bound, and are visible on every handle sharing this session. A hook
-        that *mutates* the context it is handed is not rolled back — see
-        :ref:`extension_bundles_transaction`.
+        session as it was. Declared functions and optimizer rules install after
+        the planner is bound, and are visible on every handle sharing this
+        session. A hook that *mutates* the context it is handed is not rolled
+        back — see :ref:`extension_bundles_transaction`.
+
+        A call that installs optimizer rules rebuilds the session state, which
+        drops the session's prepared statements — see
+        :ref:`extension_rule_rebuild`.
 
         Shares its session with this context — see :py:class:`SessionContext`.
 
@@ -2118,14 +2164,19 @@ class SessionContext:
         Raises:
             TypeError: If an argument implements neither hook, if a hook
                 returns the wrong type, if a codec is contributed as a bare
-                ``PyCapsule`` rather than an object exposing the getter, or if
+                ``PyCapsule`` rather than an object exposing the getter, if
                 a declared function is neither a wrapper nor exposes its
-                capsule getter.
+                capsule getter, or if a declared optimizer rule does not expose
+                its capsule getter.
             ValueError: If two codecs claim the same id, if one call declares a
                 function of one kind under the same name twice, or if a
                 getter returns a capsule of the wrong kind. See
                 :py:meth:`with_logical_extension_codec` for how ids are
                 assigned.
+            RuntimeError: If a getter is present but returns something that is
+                not a ``PyCapsule`` at all. The message comes from the importer
+                and does not name the bundle, because by then the declaration
+                has already been accepted as the right shape.
 
         Examples:
             The returned handle is a different object sharing one session, and
@@ -2199,13 +2250,20 @@ class SessionContext:
             "window function",
         )
 
-        # Phase two: run the planner hooks, then bind the planner. Each hook
-        # runs against `new`, which carries the final chains, so a planner
-        # captured there never sees a partial codec set. The hook loop and the
-        # guard that skips the rebind for a call that installs nothing live on
-        # the Rust side -- see `_commit_extensions`. The list is narrowed with
-        # the same check the validation above uses, so one predicate decides
-        # both what is admitted and what is called.
+        # Rules accumulate, so there is no name to check and nothing to refuse
+        # -- only the capsules to import while failing is still free.
+        rules = _resolve_declared_rules(
+            contributed.physical_optimizer_rules,
+            new.ctx._resolve_extension_physical_optimizer_rules,
+        )
+
+        # Phase two: run the planner hooks, then bind the planner and install
+        # the rules. Each hook runs against `new`, which carries the final
+        # chains, so a planner captured there never sees a partial codec set.
+        # The hook loop and the guard that skips the rebind for a call that
+        # installs nothing live on the Rust side -- see `_commit_extensions`.
+        # The list is narrowed with the same check the validation above uses, so
+        # one predicate decides both what is admitted and what is called.
         new.ctx._commit_extensions(
             [
                 e
@@ -2214,6 +2272,7 @@ class SessionContext:
             ],
             new,
             bool(contributed.logical_codecs or contributed.physical_codecs),
+            rules,
         )
 
         # The rest of the commit. These three registrations cannot fail, which
