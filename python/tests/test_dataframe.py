@@ -885,6 +885,30 @@ def test_join_full_with_drop_duplicate_keys():
     assert result.column(0).to_pylist() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
+@pytest.mark.parametrize(
+    ("name", "left_on", "right_on"),
+    [
+        ("Id", '"Id"', '"Id"'),
+        ("id", "ID", "ID"),
+        ("id", "id", '"id"'),
+    ],
+)
+def test_join_coalesce_normalized_keys(name, left_on, right_on):
+    # The keys are parsed as identifiers, so they can differ from the column name
+    ctx = SessionContext()
+    left = ctx.from_pydict({name: [1, 2], "x": [10, 20]})
+    right = ctx.from_pydict({name: [2, 3], "y": [5, 6]})
+
+    result = left.join(right, left_on=left_on, right_on=right_on, how="full")
+
+    assert result.schema().names == [name, "x", "y"]
+    assert result.sort(column("x").sort(nulls_first=False)).to_pydict() == {
+        name: [1, 2, 3],
+        "x": [10, 20, None],
+        "y": [None, 5, 6],
+    }
+
+
 def test_join_on_invalid_expr():
     ctx = SessionContext()
 
