@@ -185,7 +185,7 @@ trades.join_asof(
 trades.join_asof_using(prices, "symbol", col("trades.ts") >= col("prices.ts"))
 ```
 
-*`join_asof` and `join_asof_using` require datafusion-python 56 or newer.*
+*`join_asof` and `join_asof_using` require datafusion-python 57 or newer.*
 
 Join types: `"inner"`, `"left"`, `"right"`, `"full"`, `"semi"`, `"anti"`.
 

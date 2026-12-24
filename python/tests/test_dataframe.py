@@ -974,14 +974,69 @@ def test_join_asof_using_coalesces_keys(asof_frames):
     coalesced = trades.join_asof_using(prices, "symbol", condition)
     # The unmatched trade C keeps its symbol, as with join(on=...).
     assert coalesced.schema().names == ["symbol", "ts", "ts", "price"]
-    assert coalesced.select(column("symbol"), column("price")).sort(
-        column("symbol")
+    assert coalesced.sort(column("symbol"), column("trades.ts")).select(
+        column("symbol"), column("price")
     ).to_pydict() == {"symbol": ["A", "A", "B", "C"], "price": [20, 60, 50, None]}
 
     both = trades.join_asof_using(
         prices, "symbol", condition, coalesce_duplicate_keys=False
     )
     assert both.schema().names == ["symbol", "ts", "symbol", "ts", "price"]
+
+
+@pytest.mark.parametrize(
+    ("left_key", "right_key"),
+    [
+        (pa.array(["007"]), pa.array([7])),
+        (pa.array([7], pa.int32()), pa.array([7], pa.int64())),
+        (pa.array(["a"]), pa.array([b"a"])),
+    ],
+    ids=["string-int64", "int32-int64", "string-binary"],
+)
+def test_join_asof_using_keeps_left_key_value_and_type(left_key, right_key):
+    ctx = SessionContext()
+    trades = ctx.from_arrow(pa.table({"k": left_key, "ts": [5]}), name="trades")
+    prices = ctx.from_arrow(
+        pa.table({"k": right_key, "ts": [1], "price": [10]}), name="prices"
+    )
+
+    result = pa.table(
+        trades.join_asof_using(
+            prices, "k", column("trades.ts") >= column("prices.ts")
+        ).select(column("k"), column("price"))
+    )
+
+    assert result.schema.field("k").type == left_key.type
+    assert result.to_pydict() == {"k": left_key.to_pylist(), "price": [10]}
+
+
+@pytest.mark.parametrize("coalesce_first", [True, False])
+def test_join_asof_using_chained(asof_frames, coalesce_first):
+    trades, prices = asof_frames
+    ctx = SessionContext()
+    quotes = ctx.from_pydict(
+        {"symbol": ["A", "C"], "ts": [3, 1], "bid": [300, 100]}, name="quotes"
+    )
+
+    first = trades.join_asof_using(
+        prices,
+        "symbol",
+        column("trades.ts") >= column("prices.ts"),
+        coalesce_duplicate_keys=coalesce_first,
+    )
+    result = first.join_asof_using(
+        quotes, "symbol", column("trades.ts") >= column("quotes.ts")
+    )
+
+    # The second join drops only its own right key, quotes.symbol.
+    assert result.schema().names == [*first.schema().names, "ts", "bid"]
+    assert result.sort(column("trades.symbol"), column("trades.ts")).select(
+        column("trades.symbol"), column("price"), column("bid")
+    ).to_pydict() == {
+        "symbol": ["A", "A", "B", "C"],
+        "price": [20, 60, 50, None],
+        "bid": [300, 300, None, 100],
+    }
 
 
 def test_join_asof_using_two_keys():

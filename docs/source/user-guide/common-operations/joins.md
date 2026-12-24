@@ -143,6 +143,19 @@ When the equality keys have the same name in both tables, pass their names to
 trades.join_asof_using(prices, "symbol", col("trades.ts") >= col("prices.ts"))
 ```
 
+The two methods return different key columns. `join_asof` takes expressions and returns all
+columns of both tables. `join_asof_using` drops the key columns of the right table. To keep them
+too, set `coalesce_duplicate_keys` to `False`:
+
+```{code-cell} ipython3
+trades.join_asof_using(
+    prices,
+    "symbol",
+    col("trades.ts") >= col("prices.ts"),
+    coalesce_duplicate_keys=False,
+)
+```
+
 ## Duplicate Keys
 
 It is common to join two DataFrames on a common column name. Starting in

@@ -1300,9 +1300,9 @@ class DataFrame:
         """Join each row to the closest eligible row of ``right`` by shared keys.
 
         This matches rows like :py:meth:`join_asof`, with equality keys given
-        as the names of columns that both DataFrames have. As with
-        :py:meth:`join`, each key comes back as a single column, so a row with
-        no match keeps its key.
+        as the names of columns that both DataFrames have. By default,
+        the key columns of ``right`` are dropped, and those of this DataFrame
+        keep their values and types.
 
         Examples:
             >>> ctx = dfn.SessionContext()
@@ -1320,14 +1320,30 @@ class DataFrame:
             ... ).to_pydict()
             {'symbol': ['A', 'C'], 'ts': [4, 9], 'price': [20, None]}
 
+            The result has one ``symbol`` column. Keep the one from ``right`` too
+            with ``coalesce_duplicate_keys=False``:
+
+            >>> trades.join_asof_using(
+            ...     prices, "symbol", col("trades.ts") >= col("prices.ts")
+            ... ).schema().names
+            ['symbol', 'ts', 'ts', 'price']
+            >>> trades.join_asof_using(
+            ...     prices,
+            ...     "symbol",
+            ...     col("trades.ts") >= col("prices.ts"),
+            ...     coalesce_duplicate_keys=False,
+            ... ).schema().names
+            ['symbol', 'ts', 'symbol', 'ts', 'price']
+
         Args:
             right: Other DataFrame to join with.
             using: Name or names of the equality key columns.
             match_condition: A single ``<``, ``<=``, ``>`` or ``>=`` comparison
                 whose left side refers to this DataFrame and whose right side
                 refers to ``right``.
-            coalesce_duplicate_keys: When True, return each key in ``using`` as
-                one column instead of one column from each DataFrame.
+            coalesce_duplicate_keys: When True, drop the key columns of ``right``
+                from the result. When False, keep the key columns of both
+                DataFrames.
 
         Returns:
             DataFrame after join.
