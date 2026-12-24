@@ -773,6 +773,123 @@ class SessionContext:
             self._convert_file_sort_order(file_sort_order),
         )
 
+    def register_parquet_files(
+        self,
+        name: str,
+        files: Sequence[
+            str
+            | pathlib.Path
+            | tuple[str | pathlib.Path, Sequence[Any]]
+            | tuple[str | pathlib.Path, Sequence[Any], int | None]
+        ],
+        table_partition_cols: list[tuple[str, str | pa.DataType]] | None = None,
+        schema: pa.Schema | None = None,
+        object_store: Any | None = None,
+    ) -> None:
+        """Register a Parquet table over an explicit list of files.
+
+        Only the files given are read: no location is listed, and each file's
+        partition values come from ``files``, not from its path. See
+        :ref:`io_parquet_files`.
+
+        Args:
+            name: Name of the table to register.
+            files: The files of the table, all in one object store. Each entry
+                is a path, a ``(path, partition_values)`` tuple, or a
+                ``(path, partition_values, size)`` tuple. ``partition_values``
+                holds one value per partition column, and a value can be
+                ``None``. ``size`` is the file's size in bytes; a file without
+                one is looked up in the object store.
+            table_partition_cols: Partition columns, as ``(name, type)`` pairs.
+            schema: The columns stored in the files, without the partition
+                columns. It is inferred from the files when not given.
+            object_store: A pre-configured object store instance to use for
+                accessing the files. When provided, the store is automatically
+                registered for the URL scheme and host parsed from the first
+                path.
+
+        Examples:
+            Two files of a table partitioned by ``part``. A third file in the
+            same folder is not listed, so it is not read:
+
+            >>> import tempfile, pathlib
+            >>> import pyarrow.parquet as pq
+            >>> ctx = dfn.SessionContext()
+            >>> tmpdir = tempfile.TemporaryDirectory()
+            >>> files = [pathlib.Path(tmpdir.name) / f"{i}.parquet" for i in range(3)]
+            >>> for i, path in enumerate(files):
+            ...     pq.write_table(pa.table({"x": [i]}), path)
+            >>> ctx.register_parquet_files(
+            ...     "t",
+            ...     [(files[0], ["a"]), (files[1], [None])],
+            ...     table_partition_cols=[("part", pa.string())],
+            ... )
+            >>> ctx.sql("SELECT x, part FROM t ORDER BY x").to_pylist()
+            [{'x': 0, 'part': 'a'}, {'x': 1, 'part': None}]
+
+            A path alone is enough for a table without partition columns:
+
+            >>> ctx.register_parquet_files("plain", files[:2])
+            >>> ctx.sql("SELECT x FROM plain ORDER BY x").to_pylist()
+            [{'x': 0}, {'x': 1}]
+
+            With a ``schema`` and the size of every file, registering the
+            table reads nothing:
+
+            >>> ctx.register_parquet_files(
+            ...     "sized",
+            ...     [(files[0], ["a"], files[0].stat().st_size)],
+            ...     table_partition_cols=[("part", pa.string())],
+            ...     schema=pa.schema([("x", pa.int64())]),
+            ... )
+            >>> ctx.sql("SELECT x, part FROM sized").to_pylist()
+            [{'x': 0, 'part': 'a'}]
+
+            Pass ``object_store`` to register the store of the files:
+
+            >>> from datafusion.object_store import LocalFileSystem
+            >>> ctx.register_parquet_files(
+            ...     "stored",
+            ...     [files[0].as_uri()],
+            ...     object_store=LocalFileSystem(),
+            ... )
+            >>> ctx.sql("SELECT x FROM stored").to_pylist()
+            [{'x': 0}]
+            >>> tmpdir.cleanup()
+        """
+        if table_partition_cols is None:
+            table_partition_cols = []
+        table_partition_cols = _convert_table_partition_cols(table_partition_cols)
+
+        paths: list[str] = []
+        sizes: list[int | None] = []
+        rows: list[Sequence[Any]] = []
+        for file in files:
+            if isinstance(file, tuple):
+                path, values, *rest = file
+                size = rest[0] if rest else None
+            else:
+                path, values, size = file, (), None
+            if isinstance(values, str) or len(values) != len(table_partition_cols):
+                message = (
+                    f"Expected {len(table_partition_cols)} partition values for "
+                    f"{str(path)!r}, one per partition column, got {values!r}"
+                )
+                raise ValueError(message)
+            paths.append(str(path))
+            sizes.append(size)
+            rows.append(values)
+
+        if object_store is not None and paths:
+            self._register_object_store_for_path(paths[0], object_store)
+        partition_values = [
+            pa.array([row[i] for row in rows], type=data_type)
+            for i, (_, data_type) in enumerate(table_partition_cols)
+        ]
+        self.ctx.register_parquet_files(
+            name, paths, sizes, table_partition_cols, partition_values, schema
+        )
+
     def sql(
         self,
         query: str,
