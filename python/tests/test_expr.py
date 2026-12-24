@@ -345,6 +345,49 @@ def test_expr_getitem() -> None:
     assert array_values == [2, 5, None, None]
 
 
+@pytest.mark.parametrize("index", range(-5, 5))
+def test_expr_getitem_int_matches_python(index) -> None:
+    rows = [[], [1], [1, 2, 3], [1, 2, 3, 4]]
+    df = SessionContext().from_pydict({"a": rows})
+
+    result = df.select(col("a")[index].alias("r")).to_pydict()["r"]
+
+    assert result == [
+        row[index] if -len(row) <= index < len(row) else None for row in rows
+    ]
+
+
+@pytest.mark.parametrize("step", [None, 1, 2, 3])
+def test_expr_getitem_slice_matches_python(step) -> None:
+    rows = [[], [1], [1, 2, 3], [1, 2, 3, 4]]
+    df = SessionContext().from_pydict({"a": rows})
+    bounds = [None, *range(-5, 6)]
+    slices = [slice(start, stop, step) for start in bounds for stop in bounds]
+
+    result = df.select(
+        *[col("a")[key].alias(str(key)) for key in slices],
+    ).to_pydict()
+
+    assert result == {str(key): [row[key] for row in rows] for key in slices}
+
+
+def test_expr_getitem_slice_reversed() -> None:
+    rows = [[], [1], [1, 2, 3, 4]]
+    df = SessionContext().from_pydict({"a": rows})
+
+    result = df.select(col("a")[::-1].alias("r")).to_pydict()["r"]
+
+    assert result == [row[::-1] for row in rows]
+
+
+def test_expr_getitem_slice_with_expr() -> None:
+    df = SessionContext().from_pydict({"a": [[1, 2, 3], [1, 2, 3]], "i": [0, 1]})
+
+    result = df.select(col("a")[col("i") :].alias("r")).to_pydict()["r"]
+
+    assert result == [[1, 2, 3], [2, 3]]
+
+
 @pytest.fixture
 def df():
     ctx = SessionContext()

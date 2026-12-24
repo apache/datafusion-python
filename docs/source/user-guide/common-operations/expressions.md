@@ -96,6 +96,12 @@ slice syntax from Python.
 df.select(col("a")[1:3].alias("second_two_elements"))
 ```
 
+As in Python, negative numbers count from the end of the array, and you can leave out either end of a slice.
+
+```{code-cell} ipython3
+df.select(col("a")[-1].alias("last"), col("a")[-2:].alias("last_two"))
+```
+
 To check if an array is empty, you can use the function {py:func}`datafusion.functions.array_empty` or `datafusion.functions.empty`.
 This function returns a boolean indicating whether the array is empty.
 
