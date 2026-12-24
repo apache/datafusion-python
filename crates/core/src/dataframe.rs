@@ -785,11 +785,13 @@ impl PyDataFrame {
         )?;
 
         if coalesce_keys {
+            // The join parses the keys as identifiers, so compare the parsed names
             let mutual_keys = left_keys
                 .iter()
                 .zip(right_keys.iter())
+                .map(|(l, r)| (Column::from(*l), Column::from(*r)))
                 .filter(|(l, r)| l == r)
-                .map(|(key, _)| *key)
+                .map(|(key, _)| key.name)
                 .collect::<Vec<_>>();
 
             let fields_to_coalesce = mutual_keys
@@ -799,7 +801,7 @@ impl PyDataFrame {
                         .logical_plan()
                         .schema()
                         .qualified_fields_with_unqualified_name(name);
-                    (*name, qualified_fields)
+                    (name, qualified_fields)
                 })
                 .filter(|(_, fields)| fields.len() == 2)
                 .collect::<Vec<_>>();
@@ -821,7 +823,9 @@ impl PyDataFrame {
                         if (qualifier, field) == qualified_fields[0] {
                             let left_col = Expr::Column(Column::from(qualified_fields[0]));
                             let right_col = Expr::Column(Column::from(qualified_fields[1]));
-                            return Some(coalesce(vec![left_col, right_col]).alias(*key_name));
+                            return Some(
+                                coalesce(vec![left_col, right_col]).alias(key_name.as_str()),
+                            );
                         }
                         None
                     } else {
