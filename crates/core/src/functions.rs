@@ -420,6 +420,22 @@ macro_rules! aggregate_function {
     };
 }
 
+/// `COUNT` accepts any number of expressions, so it can't use `aggregate_function!`
+#[pyfunction]
+#[pyo3(signature = (*args, distinct=None, filter=None, order_by=None, null_treatment=None))]
+fn count(
+    args: Vec<PyExpr>,
+    distinct: Option<bool>,
+    filter: Option<PyExpr>,
+    order_by: Option<Vec<PySortExpr>>,
+    null_treatment: Option<NullTreatment>,
+) -> PyDataFusionResult<PyExpr> {
+    let args = args.into_iter().map(Into::into).collect();
+    let agg_fn = functions_aggregate::count::count_udaf().call(args);
+
+    add_builder_fns_to_aggregate(agg_fn, distinct, filter, order_by, null_treatment)
+}
+
 /// Generates a [pyo3] wrapper for [datafusion::functions::expr_fn]
 ///
 /// These functions have explicit named arguments.
@@ -763,7 +779,6 @@ aggregate_function!(bit_xor);
 aggregate_function!(bool_and);
 aggregate_function!(bool_or);
 aggregate_function!(corr, y x);
-aggregate_function!(count);
 aggregate_function!(covar_samp, y x);
 aggregate_function!(covar_pop, y x);
 aggregate_function!(median);

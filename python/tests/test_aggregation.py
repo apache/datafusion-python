@@ -199,6 +199,12 @@ def test_aggregation_stats(df, agg_expr, calc_expected):
         (f.count(column("b"), filter=column("a") != 3), pa.array([2]), False),
         (f.count(), pa.array([3]), False),
         (f.count(column("e")), pa.array([2]), False),
+        (f.count([column("a"), column("e")]), pa.array([2]), False),
+        (
+            f.count([column("a"), column("e")], filter=column("a") != 1),
+            pa.array([1]),
+            False,
+        ),
         (f.count_star(filter=column("a") != 3), pa.array([2]), False),
         (f.max(column("a"), filter=column("a") != lit(3)), pa.array([2]), False),
         (f.min(column("a"), filter=column("a") != lit(1)), pa.array([2]), False),

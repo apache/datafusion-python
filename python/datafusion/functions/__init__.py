@@ -5927,7 +5927,8 @@ def count(
     the options ``order_by`` and ``null_treatment``.
 
     Args:
-        expressions: Argument to perform bitwise calculation on
+        expressions: Expression to count, or a list of them to count the rows where none is
+            null. Counts all the rows if not provided.
         distinct: If True, a single entry for each distinct value will be in the result
         filter: If provided, only compute against rows for which the filter is True
 
