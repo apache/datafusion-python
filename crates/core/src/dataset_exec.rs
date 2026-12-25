@@ -22,7 +22,7 @@ use datafusion::arrow::error::{ArrowError, Result as ArrowResult};
 use datafusion::arrow::pyarrow::PyArrowType;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common::tree_node::TreeNodeRecursion;
-use datafusion::error::{DataFusionError as InnerDataFusionError, Result as DFResult};
+use datafusion::error::Result as DFResult;
 use datafusion::execution::context::TaskContext;
 use datafusion::logical_expr::Expr;
 use datafusion::logical_expr::utils::conjunction;
@@ -33,6 +33,7 @@ use datafusion::physical_plan::{
     DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, Partitioning,
     PlanProperties, SendableRecordBatchStream, Statistics,
 };
+use datafusion_python_util::to_datafusion_err;
 use futures::{TryStreamExt, stream};
 /// Implements a Datafusion physical ExecutionPlan that delegates to a PyArrow Dataset
 /// This actually performs the projection, filtering and scanning of a Dataset
@@ -191,41 +192,37 @@ impl ExecutionPlan for DatasetExec {
         Python::attach(|py| {
             let dataset = self.dataset.bind(py);
             let fragments = self.fragments.bind(py);
-            let fragment = fragments
-                .get_item(partition)
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+            let fragment = fragments.get_item(partition).map_err(to_datafusion_err)?;
 
             // We need to pass the dataset schema to unify the fragment and dataset schema per PyArrow docs
-            let dataset_schema = dataset
-                .getattr("schema")
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+            let dataset_schema = dataset.getattr("schema").map_err(to_datafusion_err)?;
             let kwargs = PyDict::new(py);
             kwargs
                 .set_item("columns", self.columns.clone())
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+                .map_err(to_datafusion_err)?;
             kwargs
                 .set_item(
                     "filter",
                     self.filter_expr.as_ref().map(|expr| expr.clone_ref(py)),
                 )
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+                .map_err(to_datafusion_err)?;
             kwargs
                 .set_item("batch_size", batch_size)
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+                .map_err(to_datafusion_err)?;
             let scanner = fragment
                 .call_method("scanner", (dataset_schema,), Some(&kwargs))
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+                .map_err(to_datafusion_err)?;
             let schema: SchemaRef = Arc::new(
                 scanner
                     .getattr("projected_schema")
                     .and_then(|schema| Ok(schema.extract::<PyArrowType<_>>()?.0))
-                    .map_err(|err| InnerDataFusionError::External(Box::new(err)))?,
+                    .map_err(to_datafusion_err)?,
             );
             let record_batches: Bound<'_, PyIterator> = scanner
                 .call_method0("to_batches")
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?
+                .map_err(to_datafusion_err)?
                 .try_iter()
-                .map_err(|err| InnerDataFusionError::External(Box::new(err)))?;
+                .map_err(to_datafusion_err)?;
 
             let record_batches = PyArrowBatchesAdapter {
                 batches: record_batches.into(),

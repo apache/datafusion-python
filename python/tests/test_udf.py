@@ -295,9 +295,8 @@ def test_udf_with_nullability(ctx: SessionContext) -> None:
     returned_field = df_result.schema().field(0)
     assert not returned_field.nullable
 
-    with pytest.raises(Exception) as e_info:
-        _results = df_result.collect()
-    assert "Invalid argument error" in str(e_info)
+    with pytest.raises(Exception, match="Invalid argument error"):
+        df_result.collect()
 
 
 @pytest.mark.parametrize(
@@ -316,3 +315,31 @@ def test_wrong_capsule_kind_names_expected_and_found(decorator, expected):
         "instead got 'datafusion_logical_extension_codec'",
     ):
         decorator(capsule)
+
+
+def test_udf_exception_reaches_caller(df):
+    error = ValueError("boom")
+
+    def fail(_):
+        raise error
+
+    fail_udf = udf(fail, [pa.int64()], pa.int64(), "volatile")
+
+    with pytest.raises(ValueError) as exc_info:
+        df.select(fail_udf(column("a"))).collect()
+
+    assert exc_info.value is error
+
+
+@pytest.mark.parametrize(
+    ("decorator", "getter"),
+    [
+        (udf, "__datafusion_scalar_udf__"),
+        (udaf, "__datafusion_aggregate_udf__"),
+        (udwf, "__datafusion_window_udf__"),
+    ],
+)
+def test_getter_returning_non_capsule_raises_type_error(decorator, getter):
+    exporter = type("Exporter", (), {getter: lambda self: 1})()
+    with pytest.raises(TypeError, match="not an instance of 'PyCapsule'"):
+        decorator(exporter)

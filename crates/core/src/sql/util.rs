@@ -22,6 +22,7 @@ use datafusion::logical_expr::sqlparser::dialect::dialect_from_str;
 use datafusion::sql::sqlparser::dialect::Dialect;
 use datafusion::sql::sqlparser::parser::Parser;
 use datafusion::sql::sqlparser::tokenizer::{Token, Tokenizer};
+use datafusion_python_util::to_datafusion_err;
 
 fn tokens_from_replacements(
     placeholder: &str,
@@ -43,7 +44,7 @@ fn get_tokens_for_string_replacement(
         .map(|(name, value)| {
             let tokens = Tokenizer::new(dialect, &value)
                 .tokenize()
-                .map_err(|err| DataFusionError::External(err.into()))?;
+                .map_err(to_datafusion_err)?;
             Ok((name, tokens))
         })
         .collect()
@@ -61,7 +62,7 @@ pub(crate) fn replace_placeholders_with_strings(
 
     let tokens = Tokenizer::new(dialect.as_ref(), query)
         .tokenize()
-        .map_err(|err| DataFusionError::External(err.into()))?;
+        .map_err(to_datafusion_err)?;
 
     let replaced_tokens = tokens
         .into_iter()
@@ -77,7 +78,7 @@ pub(crate) fn replace_placeholders_with_strings(
     let statement = Parser::new(dialect.as_ref())
         .with_tokens(replaced_tokens)
         .parse_statements()
-        .map_err(|err| DataFusionError::External(Box::new(err)))?;
+        .map_err(to_datafusion_err)?;
 
     if statement.len() != 1 {
         return exec_err!("placeholder replacement should return exactly one statement");

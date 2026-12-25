@@ -25,12 +25,12 @@ use datafusion::arrow::array::{ArrayData, make_array};
 use datafusion::arrow::datatypes::DataType;
 use datafusion::arrow::pyarrow::{FromPyArrow, PyArrowType};
 use datafusion::common::internal_err;
-use datafusion::error::DataFusionError;
 use datafusion::logical_expr::{
     ColumnarValue, ReturnFieldArgs, ScalarFunctionArgs, ScalarUDF, ScalarUDFImpl, Signature,
     Volatility,
 };
 use datafusion_ffi::udf::FFI_ScalarUDF;
+use datafusion_python_util::errors::to_datafusion_err;
 use datafusion_python_util::{
     CapsuleGetterArg, call_capsule_getter, parse_volatility, validate_pycapsule,
 };
@@ -38,7 +38,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyTuple};
 
 use crate::array::PyArrowArrayExportable;
-use crate::errors::{PyDataFusionResult, to_datafusion_err};
+use crate::errors::PyDataFusionResult;
 use crate::expr::PyExpr;
 
 /// This struct holds the Python written function that is a
@@ -201,11 +201,11 @@ impl ScalarUDFImpl for PythonFunctionScalarUDF {
             let value = self
                 .func
                 .call(py, py_args, None)
-                .map_err(|e| DataFusionError::Execution(format!("{e:?}")))?;
+                .map_err(to_datafusion_err)?;
 
             // 3. cast to arrow::array::Array
-            let array_data = ArrayData::from_pyarrow_bound(value.bind(py))
-                .map_err(|e| DataFusionError::Execution(format!("{e:?}")))?;
+            let array_data =
+                ArrayData::from_pyarrow_bound(value.bind(py)).map_err(to_datafusion_err)?;
             Ok(ColumnarValue::Array(make_array(array_data)))
         })
     }
@@ -261,7 +261,7 @@ impl PyScalarUDF {
     #[staticmethod]
     pub fn from_pycapsule(func: Bound<'_, PyAny>) -> PyDataFusionResult<Self> {
         if func.is_instance_of::<PyCapsule>() {
-            let capsule = func.cast::<PyCapsule>().map_err(to_datafusion_err)?;
+            let capsule = func.cast::<PyCapsule>()?;
             let function = scalar_udf_from_capsule(capsule)?;
             return Ok(Self { function });
         }
@@ -272,7 +272,7 @@ impl PyScalarUDF {
                 "__datafusion_scalar_udf__",
                 CapsuleGetterArg::None,
             )?;
-            let capsule = capsule.cast::<PyCapsule>().map_err(to_datafusion_err)?;
+            let capsule = capsule.cast::<PyCapsule>()?;
             let function = scalar_udf_from_capsule(capsule)?;
             Ok(Self { function })
         } else {

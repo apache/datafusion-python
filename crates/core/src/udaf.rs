@@ -22,12 +22,13 @@ use datafusion::arrow::array::ArrayRef;
 use datafusion::arrow::datatypes::{DataType, Field, FieldRef};
 use datafusion::arrow::pyarrow::{PyArrowType, ToPyArrow};
 use datafusion::common::ScalarValue;
-use datafusion::error::{DataFusionError, Result};
+use datafusion::error::Result;
 use datafusion::logical_expr::function::{AccumulatorArgs, StateFieldsArgs};
 use datafusion::logical_expr::{
     Accumulator, AccumulatorFactoryFunction, AggregateUDF, AggregateUDFImpl, Signature, Volatility,
 };
 use datafusion_ffi::udaf::FFI_AggregateUDF;
+use datafusion_python_util::errors::to_datafusion_err;
 use datafusion_python_util::{
     CapsuleGetterArg, call_capsule_getter, parse_volatility, validate_pycapsule,
 };
@@ -35,7 +36,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyTuple};
 
 use crate::common::data_type::PyScalarValue;
-use crate::errors::{PyDataFusionResult, py_datafusion_err, to_datafusion_err};
+use crate::errors::PyDataFusionResult;
 use crate::expr::PyExpr;
 
 #[derive(Debug)]
@@ -61,7 +62,7 @@ impl Accumulator for RustAccumulator {
             }
             Ok(scalars)
         })
-        .map_err(|e| DataFusionError::Execution(format!("{e}")))
+        .map_err(to_datafusion_err)
     }
 
     fn evaluate(&mut self) -> Result<ScalarValue> {
@@ -69,7 +70,7 @@ impl Accumulator for RustAccumulator {
             let value = self.accum.bind(py).call_method0("evaluate")?;
             value.extract::<PyScalarValue>().map(|v| v.0)
         })
-        .map_err(|e| DataFusionError::Execution(format!("{e}")))
+        .map_err(to_datafusion_err)
     }
 
     fn update_batch(&mut self, values: &[ArrayRef]) -> Result<()> {
@@ -85,7 +86,7 @@ impl Accumulator for RustAccumulator {
             self.accum
                 .bind(py)
                 .call_method1("update", py_args)
-                .map_err(|e| DataFusionError::Execution(format!("{e}")))?;
+                .map_err(to_datafusion_err)?;
 
             Ok(())
         })
@@ -96,19 +97,14 @@ impl Accumulator for RustAccumulator {
             // // 1. cast states to Pyarrow arrays
             let py_states: Result<Vec<Bound<'_, PyAny>>> = states
                 .iter()
-                .map(|state| {
-                    state
-                        .to_data()
-                        .to_pyarrow(py)
-                        .map_err(|e| DataFusionError::Execution(format!("{e}")))
-                })
+                .map(|state| state.to_data().to_pyarrow(py).map_err(to_datafusion_err))
                 .collect();
 
             // 2. call merge
             self.accum
                 .bind(py)
                 .call_method1("merge", (py_states?,))
-                .map_err(|e| DataFusionError::Execution(format!("{e}")))?;
+                .map_err(to_datafusion_err)?;
 
             Ok(())
         })
@@ -131,7 +127,7 @@ impl Accumulator for RustAccumulator {
             self.accum
                 .bind(py)
                 .call_method1("retract_batch", py_args)
-                .map_err(|e| DataFusionError::Execution(format!("{e}")))?;
+                .map_err(to_datafusion_err)?;
 
             Ok(())
         })
@@ -148,11 +144,7 @@ impl Accumulator for RustAccumulator {
 }
 
 fn instantiate_accumulator(accum: &Py<PyAny>) -> Result<Box<dyn Accumulator>> {
-    let instance = Python::attach(|py| {
-        accum
-            .call0(py)
-            .map_err(|e| DataFusionError::Execution(format!("{e}")))
-    })?;
+    let instance = Python::attach(|py| accum.call0(py).map_err(to_datafusion_err))?;
     Ok(Box::new(RustAccumulator::new(instance)))
 }
 
@@ -372,7 +364,7 @@ impl PyAggregateUDF {
     #[staticmethod]
     pub fn from_pycapsule(func: Bound<'_, PyAny>) -> PyDataFusionResult<Self> {
         if func.is_instance_of::<PyCapsule>() {
-            let capsule = func.cast::<PyCapsule>().map_err(py_datafusion_err)?;
+            let capsule = func.cast::<PyCapsule>()?;
             let function = aggregate_udf_from_capsule(capsule)?;
             return Ok(Self { function });
         }
@@ -383,7 +375,7 @@ impl PyAggregateUDF {
                 "__datafusion_aggregate_udf__",
                 CapsuleGetterArg::None,
             )?;
-            let capsule = capsule.cast::<PyCapsule>().map_err(py_datafusion_err)?;
+            let capsule = capsule.cast::<PyCapsule>()?;
             let function = aggregate_udf_from_capsule(capsule)?;
             return Ok(Self { function });
         }
