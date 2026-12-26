@@ -101,7 +101,15 @@ def test_literal(df):
 def test_lit_arith(df):
     """Test literals with arithmetic operations"""
     df = df.select(
-        literal(1) + column("b"), f.concat(column("a").cast(pa.string()), literal("!"))
+        literal(1) + column("b"),
+        f.concat(column("a").cast(pa.string()), literal("!")),
+        # A plain Python number on the left goes through the reflected operators
+        10 - column("b"),
+        60 / column("b"),
+        10 % column("b"),
+        1.5 - column("b"),
+        # SQL modulo keeps the sign of the dividend, unlike Python's %
+        -10 % column("b"),
     )
     result = df.collect()
     assert len(result) == 1
@@ -111,6 +119,36 @@ def test_lit_arith(df):
     assert result.column(1) == pa.array(
         ["Hello!", "World!", "!!"], type=pa.string_view()
     )
+    assert result.column(2) == pa.array([6, 5, 4])
+    assert result.column(3) == pa.array([15, 12, 10])
+    assert result.column(4) == pa.array([2, 0, 4])
+    assert result.column(5) == pa.array([-2.5, -3.5, -4.5])
+    assert result.column(6) == pa.array([-2, 0, -4])
+
+
+def test_lit_arith_reflected_expr():
+    """A Python number on the left builds the literal as the left operand"""
+    assert str(10 - column("b")) == str(literal(10) - column("b"))
+    assert str(60 / column("b")) == str(literal(60) / column("b"))
+    assert str(10 % column("b")) == str(literal(10) % column("b"))
+    assert str(1.5 - column("b")) == str(literal(1.5) - column("b"))
+    assert str(10 - column("b")) != str(column("b") - literal(10))
+
+
+def test_lit_arith_reflected_null():
+    """Reflected operators pass a null through like the forward operators"""
+    ctx = SessionContext()
+    df = ctx.from_pydict({"b": [4, None, 6]})
+    result = df.select(
+        (10 - column("b")).alias("sub"),
+        (60 / column("b")).alias("div"),
+        (10 % column("b")).alias("mod"),
+    ).to_pydict()
+    assert result == {
+        "sub": [6, None, 4],
+        "div": [15, None, 10],
+        "mod": [2, None, 4],
+    }
 
 
 def test_math_functions():

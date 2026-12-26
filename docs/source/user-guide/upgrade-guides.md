@@ -19,6 +19,24 @@
 
 # Upgrade Guides
 
+## DataFusion 57.0.0
+
+### A number on the left of `-`, `/` or `%` keeps its place
+
+An expression with a plain Python number on the left of `-`, `/` or `%` used
+to swap the operands, so `10 - col("a")` computed `a - 10`. It now computes
+`10 - a`, and the same holds for `/` and `%`. Queries that relied on the old
+order return different results with no error, so check expressions of this
+form after upgrading. Writing the number with `lit(...)` gave the right order
+before and after.
+
+```python
+10 - col("a")  # before: a - 10; after: 10 - a
+20 / col("a")  # before: a / 20; after: 20 / a
+10 % col("a")  # before: a % 10; after: 10 % a
+lit(10) - col("a")  # 10 - a, before and after
+```
+
 ## DataFusion 56.0.0
 
 The upstream
