@@ -764,7 +764,7 @@ class Expr:  # noqa: PLW1641
         """Binary not (~)."""
         return Expr(self.expr.__invert__())
 
-    def __getitem__(self, key: str | int | slice) -> Expr:
+    def __getitem__(self, key: str | int | slice) -> Expr:  # noqa: C901, PLR0912
         """Retrieve sub-object.
 
         If ``key`` is a string, returns the subfield of the struct.
@@ -775,7 +775,11 @@ class Expr:  # noqa: PLW1641
         original array. Similar to integer indexing, this follows Python convention
         where the index begins at ``0`` unlike
         :py:func:`~datafusion.functions.array_slice` which begins at ``1``.
-        Negative integers count from the end of the array, as in Python.
+        Negative integers count from the end of the array, as in Python. Negative
+        values of an expression don't.
+
+        A negative step reverses the array. It can't be combined with a start or a
+        stop.
 
         Examples:
             >>> ctx = dfn.SessionContext()
@@ -784,6 +788,8 @@ class Expr:  # noqa: PLW1641
             {'r': [4]}
             >>> df.select(dfn.col("a")[1:-1].alias("r")).to_pydict()
             {'r': [[2, 3]]}
+            >>> df.select(dfn.col("a")[::-1].alias("r")).to_pydict()
+            {'r': [[4, 3, 2, 1]]}
         """
         if isinstance(key, int):
             # Both conventions use -1 for the last element
@@ -792,7 +798,14 @@ class Expr:  # noqa: PLW1641
                 functions_internal.array_element(self.expr, Expr.literal(index).expr)
             )
         if isinstance(key, slice):
+            if isinstance(key.step, int) and key.step == 0:
+                msg = "slice step cannot be zero"
+                raise ValueError(msg)
+
             backwards = isinstance(key.step, int) and key.step < 0
+            if backwards and not (key.start is None and key.stop is None):
+                msg = "A negative step with a start or a stop is not supported"
+                raise NotImplementedError(msg)
 
             if isinstance(key.start, int):
                 start = Expr.literal(key.start + 1 if key.start >= 0 else key.start)

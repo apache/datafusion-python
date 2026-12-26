@@ -371,13 +371,27 @@ def test_expr_getitem_slice_matches_python(step) -> None:
     assert result == {str(key): [row[key] for row in rows] for key in slices}
 
 
-def test_expr_getitem_slice_reversed() -> None:
-    rows = [[], [1], [1, 2, 3, 4]]
+@pytest.mark.parametrize("step", [-1, -2, -3])
+def test_expr_getitem_slice_reversed(step) -> None:
+    rows = [[], [1], [1, 2, 3], [1, 2, 3, 4]]
     df = SessionContext().from_pydict({"a": rows})
 
-    result = df.select(col("a")[::-1].alias("r")).to_pydict()["r"]
+    result = df.select(col("a")[::step].alias("r")).to_pydict()["r"]
 
-    assert result == [row[::-1] for row in rows]
+    assert result == [row[::step] for row in rows]
+
+
+@pytest.mark.parametrize(
+    "key", [slice(2, None, -1), slice(None, 0, -1), slice(-1, -3, -1)]
+)
+def test_expr_getitem_slice_reversed_with_bounds(key) -> None:
+    with pytest.raises(NotImplementedError, match="negative step"):
+        col("a")[key]
+
+
+def test_expr_getitem_slice_step_zero() -> None:
+    with pytest.raises(ValueError, match="slice step cannot be zero"):
+        col("a")[::0]
 
 
 def test_expr_getitem_slice_with_expr() -> None:
