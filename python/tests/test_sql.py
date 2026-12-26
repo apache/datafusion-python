@@ -604,3 +604,19 @@ def test_parameterized_mixed_query(ctx: SessionContext) -> None:
         col_name="a",
     )
     assert result.to_pydict() == {"a": [1, 2]}
+
+
+@pytest.mark.parametrize(
+    ("query", "replacement", "message"),
+    [
+        ("SELECT $val", "'abc", "Unterminated string literal"),
+        ("SELECT 'x $val", "1", "Unterminated string literal"),
+        ("SELECT FROM FROM $val", "1", "Expected: end of statement"),
+        ("SELECT $val", "1; SELECT 2", "exactly one statement"),
+    ],
+)
+def test_parameterized_invalid_sql(
+    ctx: SessionContext, query: str, replacement: str, message: str
+) -> None:
+    with pytest.raises(Exception, match=message):
+        ctx.sql(query, val=replacement)

@@ -17,11 +17,13 @@
 
 use std::collections::HashMap;
 
-use datafusion::common::{DataFusionError, exec_err, plan_datafusion_err};
+use datafusion::common::{exec_err, plan_datafusion_err};
 use datafusion::logical_expr::sqlparser::dialect::dialect_from_str;
 use datafusion::sql::sqlparser::dialect::Dialect;
 use datafusion::sql::sqlparser::parser::Parser;
 use datafusion::sql::sqlparser::tokenizer::{Token, Tokenizer};
+
+use crate::errors::PyDataFusionResult;
 
 fn tokens_from_replacements(
     placeholder: &str,
@@ -37,13 +39,11 @@ fn tokens_from_replacements(
 fn get_tokens_for_string_replacement(
     dialect: &dyn Dialect,
     replacements: HashMap<String, String>,
-) -> Result<HashMap<String, Vec<Token>>, DataFusionError> {
+) -> PyDataFusionResult<HashMap<String, Vec<Token>>> {
     replacements
         .into_iter()
         .map(|(name, value)| {
-            let tokens = Tokenizer::new(dialect, &value)
-                .tokenize()
-                .map_err(|err| DataFusionError::External(err.into()))?;
+            let tokens = Tokenizer::new(dialect, &value).tokenize()?;
             Ok((name, tokens))
         })
         .collect()
@@ -53,15 +53,13 @@ pub(crate) fn replace_placeholders_with_strings(
     query: &str,
     dialect: &str,
     replacements: HashMap<String, String>,
-) -> Result<String, DataFusionError> {
+) -> PyDataFusionResult<String> {
     let dialect = dialect_from_str(dialect)
         .ok_or_else(|| plan_datafusion_err!("Unsupported SQL dialect: {dialect}."))?;
 
     let replacements = get_tokens_for_string_replacement(dialect.as_ref(), replacements)?;
 
-    let tokens = Tokenizer::new(dialect.as_ref(), query)
-        .tokenize()
-        .map_err(|err| DataFusionError::External(err.into()))?;
+    let tokens = Tokenizer::new(dialect.as_ref(), query).tokenize()?;
 
     let replaced_tokens = tokens
         .into_iter()
@@ -76,11 +74,10 @@ pub(crate) fn replace_placeholders_with_strings(
 
     let statement = Parser::new(dialect.as_ref())
         .with_tokens(replaced_tokens)
-        .parse_statements()
-        .map_err(|err| DataFusionError::External(Box::new(err)))?;
+        .parse_statements()?;
 
     if statement.len() != 1 {
-        return exec_err!("placeholder replacement should return exactly one statement");
+        exec_err!("placeholder replacement should return exactly one statement")?;
     }
 
     Ok(statement[0].to_string())

@@ -115,7 +115,7 @@ def test_errors(df):
         "for abstract methods 'evaluate', 'merge', 'update'|with abstract methods "
         "evaluate, merge, update)"
     )
-    with pytest.raises(Exception, match=msg):
+    with pytest.raises(TypeError, match=msg):
         accum = udaf(  # noqa: F841
             MissingMethods,
             pa.int64(),
@@ -374,3 +374,27 @@ def test_udaf_list_timestamp_return(ctx, wrap_in_scalar) -> None:
             type=list_type,
         ).values
     )
+
+
+def test_udaf_exception_reaches_caller(df):
+    error = ValueError("boom")
+
+    class Fail(Accumulator):
+        def state(self):
+            return [pa.scalar(0)]
+
+        def merge(self, states):
+            pass
+
+        def evaluate(self):
+            return pa.scalar(0)
+
+        def update(self, *values):
+            raise error
+
+    fail_udaf = udaf(Fail, pa.int64(), pa.int64(), [pa.int64()], "volatile")
+
+    with pytest.raises(ValueError) as exc_info:
+        df.aggregate([], [fail_udaf(column("a"))]).collect()
+
+    assert exc_info.value is error
