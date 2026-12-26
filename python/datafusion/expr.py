@@ -862,6 +862,8 @@ class Expr:  # noqa: PLW1641
             rhs = Expr.literal(rhs)
         return Expr(self.expr.__lt__(rhs.expr))
 
+    # Python only calls a reflected method when the left operand is not an
+    # Expr, so wrapping ``lhs`` with ``Expr.literal`` is always correct here.
     def __rsub__(self, lhs: Any) -> Expr:
         """Reflected subtraction operator, for ``lhs - self``.
 
