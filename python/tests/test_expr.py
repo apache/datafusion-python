@@ -345,6 +345,63 @@ def test_expr_getitem() -> None:
     assert array_values == [2, 5, None, None]
 
 
+@pytest.mark.parametrize("index", range(-5, 5))
+def test_expr_getitem_int_matches_python(index) -> None:
+    rows = [[], [1], [1, 2, 3], [1, 2, 3, 4]]
+    df = SessionContext().from_pydict({"a": rows})
+
+    result = df.select(col("a")[index].alias("r")).to_pydict()["r"]
+
+    assert result == [
+        row[index] if -len(row) <= index < len(row) else None for row in rows
+    ]
+
+
+@pytest.mark.parametrize("step", [None, 1, 2, 3])
+def test_expr_getitem_slice_matches_python(step) -> None:
+    rows = [[], [1], [1, 2, 3], [1, 2, 3, 4]]
+    df = SessionContext().from_pydict({"a": rows})
+    bounds = [None, *range(-5, 6)]
+    slices = [slice(start, stop, step) for start in bounds for stop in bounds]
+
+    result = df.select(
+        *[col("a")[key].alias(str(key)) for key in slices],
+    ).to_pydict()
+
+    assert result == {str(key): [row[key] for row in rows] for key in slices}
+
+
+@pytest.mark.parametrize("step", [-1, -2, -3])
+def test_expr_getitem_slice_reversed(step) -> None:
+    rows = [[], [1], [1, 2, 3], [1, 2, 3, 4]]
+    df = SessionContext().from_pydict({"a": rows})
+
+    result = df.select(col("a")[::step].alias("r")).to_pydict()["r"]
+
+    assert result == [row[::step] for row in rows]
+
+
+@pytest.mark.parametrize(
+    "key", [slice(2, None, -1), slice(None, 0, -1), slice(-1, -3, -1)]
+)
+def test_expr_getitem_slice_reversed_with_bounds(key) -> None:
+    with pytest.raises(NotImplementedError, match="negative step"):
+        col("a")[key]
+
+
+def test_expr_getitem_slice_step_zero() -> None:
+    with pytest.raises(ValueError, match="slice step cannot be zero"):
+        col("a")[::0]
+
+
+def test_expr_getitem_slice_with_expr() -> None:
+    df = SessionContext().from_pydict({"a": [[1, 2, 3], [1, 2, 3]], "i": [0, 1]})
+
+    result = df.select(col("a")[col("i") :].alias("r")).to_pydict()["r"]
+
+    assert result == [[1, 2, 3], [2, 3]]
+
+
 @pytest.fixture
 def df():
     ctx = SessionContext()
