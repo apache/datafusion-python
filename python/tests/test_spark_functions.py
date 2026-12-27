@@ -132,6 +132,8 @@ def test_factorial(df):
         (lambda: spark.soundex(lit("Robert")), "R163"),
         (lambda: spark.is_valid_utf8(lit("hi")), True),
         (lambda: spark.concat(lit("a"), lit("b")), "ab"),
+        (lambda: spark.contains(lit(b"\xffabc"), lit(b"\xff")), True),
+        (lambda: spark.find_in_set(lit(""), lit("a,,b")), 2),
         (lambda: spark.elt(lit(2), lit("a"), lit("b")), "b"),
         (lambda: spark.quote(lit("it's")), "'it\\'s'"),
         (lambda: spark.concat_ws(",", lit("a"), lit("b")), "a,b"),
@@ -144,6 +146,32 @@ def test_factorial(df):
 )
 def test_string(df, expr_factory, expected):
     assert _val(df, expr_factory()) == expected
+
+
+def test_string_search_columns():
+    ctx = SessionContext()
+    df = ctx.from_pydict(
+        {
+            "items": ["a,b,b", "a,b,c", "a,b", None, "a,b"],
+            "needle": ["b", "b,c", "B", "b", None],
+        }
+    )
+    result = df.select(
+        spark.contains(left="items", right="needle").alias("found"),
+        spark.find_in_set(str="needle", str_array="items").alias("pos"),
+    ).to_arrow_table()
+    assert result.to_pydict() == {
+        "found": [True, True, False, None, None],
+        "pos": [2, 0, 0, None, None],
+    }
+
+    ctx.enable_spark_functions()
+    ctx.register_table("samples", df)
+    sql = ctx.sql(
+        "SELECT contains(items, needle) AS found, "
+        "find_in_set(needle, items) AS pos FROM samples"
+    )
+    assert result.equals(sql.to_arrow_table())
 
 
 def test_space(df):

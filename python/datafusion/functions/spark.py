@@ -1628,6 +1628,21 @@ def concat_ws(sep: Expr | str, *cols: Expr) -> Expr:
     return Expr(_f.concat_ws(coerce_to_expr(sep).expr, *[c.expr for c in cols]))
 
 
+def contains(left: Expr | str, right: Expr | str) -> Expr:
+    """Check whether ``left`` contains ``right`` as a case-sensitive substring.
+
+    Accepts string or binary columns. Returns NULL if either input is NULL.
+    Pass column names directly and use :func:`~datafusion.lit` for literals.
+
+    Examples:
+        >>> from datafusion.functions import spark
+        >>> df = dfn.SessionContext().from_pydict({"text": ["Spark", "spark", None]})
+        >>> df.select(spark.contains("text", lit("Sp")).alias("found")).to_pydict()
+        {'found': [True, False, None]}
+    """
+    return Expr(_f.contains(_to_raw_expr(left), _to_raw_expr(right)))
+
+
 def elt(*inputs: Expr) -> Expr:
     """Spark ``elt``: returns the n-th input (1-indexed).
 
@@ -1643,6 +1658,21 @@ def elt(*inputs: Expr) -> Expr:
         'b'
     """
     return Expr(_f.elt(*[i.expr for i in inputs]))
+
+
+def find_in_set(str: Expr | str, str_array: Expr | str) -> Expr:
+    """Find the first 1-based position of ``str`` in the comma-separated ``str_array``.
+
+    Returns 0 if the value is absent or contains a comma, and NULL if either
+    input is NULL. Use :func:`~datafusion.lit` for literal strings.
+
+    Examples:
+        >>> from datafusion.functions import spark
+        >>> df = dfn.SessionContext().from_pydict({"tags": ["a,b,b", "ab", None]})
+        >>> df.select(spark.find_in_set(lit("b"), "tags").alias("pos")).to_pydict()
+        {'pos': [2, 0, None]}
+    """
+    return Expr(_f.find_in_set(_to_raw_expr(str), _to_raw_expr(str_array)))
 
 
 def ilike(
@@ -2144,6 +2174,7 @@ __all__ = [
     "concat",
     # Hash
     "concat_ws",
+    "contains",
     "crc32",
     "csc",
     "date_add",
@@ -2159,6 +2190,7 @@ __all__ = [
     "equal_null",
     "expm1",
     "factorial",
+    "find_in_set",
     "floor",
     "format_string",
     "from_utc_timestamp",
