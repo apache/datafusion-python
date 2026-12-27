@@ -168,6 +168,15 @@ def test_space(df):
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
         ),
         (lambda: spark.crc32(lit("ABC")), 2743272264),
+        # Spark `hash` is 32-bit Murmur3 with seed 42. A bare integer
+        # literal is BIGINT here, so it hashes 8 bytes, not Spark's INT.
+        (lambda: spark.hash(lit(1)), -1712319331),
+        (
+            lambda: spark.hash(lit(pa.scalar(1, type=pa.int32()))),
+            -559580957,
+        ),
+        # NULL arguments are skipped, so the result is the seed itself.
+        (lambda: spark.hash(lit(pa.scalar(None, type=pa.int64()))), 42),
     ],
 )
 def test_hash(df, expr_factory, expected):
@@ -222,6 +231,37 @@ def test_array_repeat(df):
 def test_if(df):
     assert _val(df, spark.if_(lit(True), lit("yes"), lit("no"))) == "yes"
     assert _val(df, spark.if_(lit(False), lit("yes"), lit("no"))) == "no"
+
+
+def test_greatest_least_skip_nulls(df):
+    # Spark skips NULLs; the result is NULL only if every argument is.
+    assert _val(df, spark.greatest(lit(1), lit(None), lit(3))) == 3
+    assert _val(df, spark.least(lit(1), lit(None), lit(3))) == 1
+    assert _val(df, spark.greatest(lit(10), lit(9), lit(2), lit(4))) == 10
+    assert _val(df, spark.least(lit(10), lit(9), lit(2), lit(4))) == 2
+    all_null = spark.greatest(
+        lit(pa.scalar(None, type=pa.int64())),
+        lit(pa.scalar(None, type=pa.int64())),
+    )
+    assert _val(df, all_null) is None
+    # NaN is greater than every other value in Spark's ordering.
+    assert math.isnan(_val(df, spark.greatest(lit(1.0), lit(float("nan")))))
+    assert _val(df, spark.least(lit(1.0), lit(float("nan")))) == 1.0
+
+
+def test_nanvl(df):
+    assert _val(df, spark.nanvl(lit(float("nan")), lit(123.0))) == 123.0
+    assert _val(df, spark.nanvl(lit(5.0), lit(123.0))) == 5.0
+    # A NULL first argument stays NULL; it is not replaced by col2.
+    null_first = spark.nanvl(lit(pa.scalar(None, type=pa.float64())), lit(5.0))
+    assert _val(df, null_first) is None
+
+
+def test_hash_multiple_args_order_matters(df):
+    # Each argument seeds the next, so swapping arguments changes the hash.
+    assert _val(df, spark.hash(lit("a"), lit("b"))) != _val(
+        df, spark.hash(lit("b"), lit("a"))
+    )
 
 
 # ---------------------------------------------------------------------------
