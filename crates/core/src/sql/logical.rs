@@ -24,7 +24,7 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
-use crate::codec::PythonLogicalCodec;
+use crate::codec::{CodecClaims, PythonLogicalCodec};
 use crate::context::PySessionContext;
 use crate::errors::PyDataFusionResult;
 use crate::expr::aggregate::PyAggregate;
@@ -94,6 +94,18 @@ impl PyLogicalPlan {
 
     pub fn plan(&self) -> Arc<LogicalPlan> {
         self.plan.clone()
+    }
+
+    fn encode_plan<'py>(
+        &self,
+        py: Python<'py>,
+        codec: &dyn datafusion_proto::logical_plan::LogicalExtensionCodec,
+    ) -> PyDataFusionResult<Bound<'py, PyBytes>> {
+        let proto =
+            datafusion_proto::protobuf::LogicalPlanNode::try_from_logical_plan(&self.plan, codec)?;
+
+        let bytes = proto.encode_to_vec();
+        Ok(PyBytes::new(py, &bytes))
     }
 }
 
@@ -228,11 +240,19 @@ impl PyLogicalPlan {
                 &default_codec
             }
         };
-        let proto =
-            datafusion_proto::protobuf::LogicalPlanNode::try_from_logical_plan(&self.plan, codec)?;
+        self.encode_plan(py, codec)
+    }
 
-        let bytes = proto.encode_to_vec();
-        Ok(PyBytes::new(py, &bytes))
+    fn to_bytes_with_codecs<'py>(
+        &self,
+        py: Python<'py>,
+        ctx: PySessionContext,
+    ) -> PyDataFusionResult<(Bound<'py, PyBytes>, CodecClaims)> {
+        let mut codec = ctx.logical_codec().as_ref().clone();
+        let trace = codec.trace.insert(Default::default()).clone();
+        let bytes = self.encode_plan(py, &codec)?;
+        let claims = std::mem::take(&mut *trace.lock());
+        Ok((bytes, claims))
     }
 
     #[staticmethod]

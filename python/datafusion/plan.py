@@ -124,6 +124,17 @@ class LogicalPlan:  # noqa: PLW1641
         ctx_arg = ctx.ctx if ctx is not None else None
         return self._raw_plan.to_bytes(ctx_arg)
 
+    def to_bytes_with_codecs(
+        self, ctx: SessionContext
+    ) -> tuple[bytes, list[tuple[str, str]]]:
+        """Serialize the plan and report which installed codecs wrote payloads.
+
+        Returns the same format as :py:meth:`to_bytes` together with
+        ``(node_label, codec_id)`` pairs in write order. Labels can repeat.
+        Built-in encodings and codecs that decline a node are omitted.
+        """
+        return self._raw_plan.to_bytes_with_codecs(ctx.ctx)
+
     @staticmethod
     def from_proto(ctx: SessionContext, data: bytes) -> LogicalPlan:
         """Deprecated alias for :meth:`from_bytes`."""
@@ -261,6 +272,17 @@ class ExecutionPlan:
         """
         ctx_arg = ctx.ctx if ctx is not None else None
         return self._raw_plan.to_bytes(ctx_arg)
+
+    def to_bytes_with_codecs(
+        self, ctx: SessionContext
+    ) -> tuple[bytes, list[tuple[str, str]]]:
+        """Serialize the plan and report which installed codecs wrote payloads.
+
+        Returns the same format as :py:meth:`to_bytes` together with
+        ``(node_label, codec_id)`` pairs in write order. Labels can repeat.
+        Built-in encodings and codecs that decline a node are omitted.
+        """
+        return self._raw_plan.to_bytes_with_codecs(ctx.ctx)
 
     @staticmethod
     def from_proto(ctx: SessionContext, data: bytes) -> ExecutionPlan:

@@ -117,6 +117,7 @@ use datafusion_proto::logical_plan::{DefaultLogicalExtensionCodec, LogicalExtens
 use datafusion_proto::physical_plan::{
     DefaultPhysicalExtensionCodec, PhysicalExtensionCodec, PhysicalProtoConverterExtension,
 };
+use parking_lot::Mutex;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBytes, PyTuple};
@@ -504,6 +505,10 @@ fn aggregate_chain_errors(
     }
 }
 
+/// Installed codec claims, in the order payloads are written.
+pub(crate) type CodecClaims = Vec<(String, String)>;
+type CodecTrace = Arc<Mutex<CodecClaims>>;
+
 /// Encode through the chain, tagging the payload with its author.
 ///
 /// Entries are consulted in install order and the first one to write
@@ -522,6 +527,8 @@ fn aggregate_chain_errors(
 /// The terminal codec writes unframed, so a session with no extension
 /// codecs is byte-compatible with a build predating the chain.
 fn chain_encode<C: ?Sized>(
+    trace: Option<&CodecTrace>,
+    label: impl FnOnce() -> String,
     chain: &[ChainEntry<C>],
     terminal: &Arc<C>,
     buf: &mut Vec<u8>,
@@ -535,6 +542,10 @@ fn chain_encode<C: ?Sized>(
         match f(entry.codec.as_ref(), &mut scratch) {
             Ok(()) if !scratch.is_empty() => {
                 write_chained_payload(buf, &entry.id, &scratch);
+                if let Some(trace) = trace {
+                    let name = label();
+                    trace.lock().push((name, entry.id.to_string()));
+                }
                 return Ok(());
             }
             Ok(()) => saw_empty_ok = true,
@@ -589,6 +600,7 @@ pub struct PythonLogicalCodec {
     chain: Vec<ChainEntry<dyn LogicalExtensionCodec>>,
     terminal: Arc<dyn LogicalExtensionCodec>,
     python_udf_inlining: bool,
+    pub(crate) trace: Option<CodecTrace>,
 }
 
 impl PythonLogicalCodec {
@@ -601,6 +613,7 @@ impl PythonLogicalCodec {
             chain: Vec::new(),
             terminal: inner,
             python_udf_inlining: true,
+            trace: None,
         }
     }
 
@@ -625,6 +638,7 @@ impl PythonLogicalCodec {
             chain,
             terminal: Arc::clone(&self.terminal),
             python_udf_inlining: self.python_udf_inlining,
+            trace: None,
         }
     }
 
@@ -700,6 +714,8 @@ impl LogicalExtensionCodec for PythonLogicalCodec {
 
     fn try_encode(&self, node: &Extension, buf: &mut Vec<u8>) -> Result<()> {
         chain_encode(
+            self.trace.as_ref(),
+            || node.node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -731,6 +747,8 @@ impl LogicalExtensionCodec for PythonLogicalCodec {
         buf: &mut Vec<u8>,
     ) -> Result<()> {
         chain_encode(
+            self.trace.as_ref(),
+            || table_ref.to_string(),
             &self.chain,
             &self.terminal,
             buf,
@@ -759,6 +777,8 @@ impl LogicalExtensionCodec for PythonLogicalCodec {
         node: Arc<dyn FileFormatFactory>,
     ) -> Result<()> {
         chain_encode(
+            self.trace.as_ref(),
+            || node.get_ext(),
             &self.chain,
             &self.terminal,
             buf,
@@ -772,6 +792,8 @@ impl LogicalExtensionCodec for PythonLogicalCodec {
             return Ok(());
         }
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -802,6 +824,8 @@ impl LogicalExtensionCodec for PythonLogicalCodec {
             return Ok(());
         }
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -832,6 +856,8 @@ impl LogicalExtensionCodec for PythonLogicalCodec {
             return Ok(());
         }
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -923,6 +949,7 @@ pub struct PythonPhysicalCodec {
     chain: Vec<ChainEntry<dyn PhysicalExtensionCodec>>,
     terminal: Arc<dyn PhysicalExtensionCodec>,
     python_udf_inlining: bool,
+    pub(crate) trace: Option<CodecTrace>,
 }
 
 impl PythonPhysicalCodec {
@@ -933,6 +960,7 @@ impl PythonPhysicalCodec {
             chain: Vec::new(),
             terminal: inner,
             python_udf_inlining: true,
+            trace: None,
         }
     }
 
@@ -952,6 +980,7 @@ impl PythonPhysicalCodec {
             chain,
             terminal: Arc::clone(&self.terminal),
             python_udf_inlining: self.python_udf_inlining,
+            trace: None,
         }
     }
 
@@ -1017,6 +1046,8 @@ impl PhysicalExtensionCodec for PythonPhysicalCodec {
         proto_converter: &dyn PhysicalProtoConverterExtension,
     ) -> Result<()> {
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -1030,6 +1061,8 @@ impl PhysicalExtensionCodec for PythonPhysicalCodec {
             return Ok(());
         }
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -1062,6 +1095,8 @@ impl PhysicalExtensionCodec for PythonPhysicalCodec {
         ctx: &PhysicalExprEncodeCtx<'_>,
     ) -> Result<()> {
         chain_encode(
+            self.trace.as_ref(),
+            || node.to_string(),
             &self.chain,
             &self.terminal,
             buf,
@@ -1090,6 +1125,8 @@ impl PhysicalExtensionCodec for PythonPhysicalCodec {
             return Ok(());
         }
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,
@@ -1120,6 +1157,8 @@ impl PhysicalExtensionCodec for PythonPhysicalCodec {
             return Ok(());
         }
         chain_encode(
+            self.trace.as_ref(),
+            || node.name().to_owned(),
             &self.chain,
             &self.terminal,
             buf,

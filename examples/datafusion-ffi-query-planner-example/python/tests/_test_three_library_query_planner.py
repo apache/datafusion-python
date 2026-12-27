@@ -886,7 +886,9 @@ def test_bundle_planners_node_survives_a_plan_round_trip():
     assert "DistributedExec" in plan.display()
 
     before = bundle.distributed_exec_encode_calls()
-    restored = ExecutionPlan.from_bytes(ctx, plan.to_bytes(ctx))
+    blob, claims = plan.to_bytes_with_codecs(ctx)
+    assert ("DistributedExec", PHYSICAL_CODEC_ID) in claims
+    restored = ExecutionPlan.from_bytes(ctx, blob)
 
     assert bundle.distributed_exec_encode_calls() > before
     assert "DistributedExec" in restored.display()
@@ -902,8 +904,7 @@ def test_a_greedy_codec_installed_first_claims_another_librarys_node():
     like once it crosses the boundary, so installing it ahead of this bundle
     takes the bundle's own node away from it.
 
-    Nothing detects this. A library whose plans must decode elsewhere should
-    not assume its node reached its own codec just because both are installed.
+    Inspect the serialized plan to see which codec claimed the node.
     """
     config = SessionConfig().with_extension(MyPlannerConfig(max_rows=2))
     bundle = MyPlannerExtension()
@@ -911,7 +912,15 @@ def test_a_greedy_codec_installed_first_claims_another_librarys_node():
     ctx = SessionContext(config).with_extensions(ProviderCodecsExtension(), bundle)
     ctx.register_table("numbers", MyTableProvider(1, 6, 1))
 
-    batches = ctx.sql('SELECT "A" FROM numbers ORDER BY "A"').collect()
+    df = ctx.sql('SELECT "A" FROM numbers ORDER BY "A"')
+    _, claims = df.execution_plan().to_bytes_with_codecs(ctx)
+    assert (
+        "DistributedExec",
+        "datafusion_ffi_example.MyPhysicalExtensionCodec",
+    ) in claims
+    assert ("DistributedExec", PHYSICAL_CODEC_ID) not in claims
+
+    batches = df.collect()
     assert batches[0].column(0).to_pylist() == [0, 1]
     # The query still runs — the node was carried, just not by its own library.
     assert bundle.distributed_exec_encode_calls() == 0

@@ -153,6 +153,20 @@ library happened to win, not the one whose node it is.
 `MyPhysicalExtensionCodec` in [`datafusion-ffi-example`] claims this way, and
 the query-planner example's test suite pins the consequence.
 
+To see which installed codecs wrote a particular logical or physical plan,
+use `to_bytes_with_codecs` in place of `to_bytes`:
+
+```python
+payload, claims = plan.to_bytes_with_codecs(ctx)
+for label, codec_id in claims:
+    print(label, codec_id)
+```
+
+Each pair records one payload in write order. For example, if two codecs
+can encode the table `numbers`, only the first one to write bytes appears
+for that scan. Labels can repeat across scans. Built-in encodings and
+name-only lookups have no installed codec id and are omitted.
+
 Two rules of thumb:
 
 - **Writing a codec, claim narrowly.** Downcast to your own types. Claiming a

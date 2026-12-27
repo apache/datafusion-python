@@ -42,6 +42,14 @@ def df():
     return ctx.read_csv(path="testing/data/csv/aggregate_test_100.csv").select("c1")
 
 
+def test_builtin_plans_have_no_codec_claims(ctx) -> None:
+    df = ctx.sql("SELECT 1")
+    for plan in (df.logical_plan(), df.execution_plan()):
+        blob, claims = plan.to_bytes_with_codecs(ctx)
+        assert blob == plan.to_bytes(ctx)
+        assert claims == []
+
+
 def test_logical_plan_to_bytes_roundtrip(ctx, df) -> None:
     """Round-trip a LogicalPlan through the session's logical codec."""
     logical_plan_bytes = df.logical_plan().to_bytes()

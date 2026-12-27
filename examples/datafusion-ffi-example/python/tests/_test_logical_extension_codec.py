@@ -323,6 +323,22 @@ class _CodecUnderItsNewName(_CodecUnderItsOldName):
     """The same codec after a rename. Same pinned id, different class."""
 
 
+def test_codec_claims_are_per_serialization():
+    ctx = SessionContext()
+    for token in ("TOKENAAA", "TOKENBBB"):
+        ctx = ctx.with_logical_extension_codec(
+            MyLogicalExtensionCodec(provider_prefix=token), codec_id=token
+        )
+    ctx.register_table("numbers", MyTableProvider(1, 4, 1))
+    plan = ctx.sql('SELECT "A" FROM numbers').logical_plan()
+
+    blob, claims = plan.to_bytes_with_codecs(ctx)
+    assert LogicalPlan.from_bytes(ctx, blob).display_indent() == plan.display_indent()
+    assert claims == [("numbers", "TOKENAAA")]
+    assert ctx.sql("SELECT 1").logical_plan().to_bytes_with_codecs(ctx)[1] == []
+    assert plan.to_bytes_with_codecs(ctx)[1] == claims
+
+
 def test_a_pinned_codec_id_survives_a_class_rename():
     """``__datafusion_codec_id__`` decouples identity from the class name,
     which is the reason to declare one.
