@@ -248,7 +248,9 @@ fn concat_ws(sep: PyExpr, cols: Vec<PyExpr>) -> PyExpr {
         .collect();
     Expr::ScalarFunction(ScalarFunction::new_udf(udf::string::concat_ws(), args)).into()
 }
+spark_expr_fn!(contains, left right);
 spark_udf_vec!(elt, udf::string::elt);
+spark_expr_fn!(find_in_set, str str_array);
 spark_expr_fn!(ilike, str pattern);
 spark_expr_fn!(length, arg1);
 spark_expr_fn!(like, str pattern);
@@ -384,7 +386,9 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(char_fn))?;
     m.add_wrapped(wrap_pyfunction!(concat))?;
     m.add_wrapped(wrap_pyfunction!(concat_ws))?;
+    m.add_wrapped(wrap_pyfunction!(contains))?;
     m.add_wrapped(wrap_pyfunction!(elt))?;
+    m.add_wrapped(wrap_pyfunction!(find_in_set))?;
     m.add_wrapped(wrap_pyfunction!(ilike))?;
     m.add_wrapped(wrap_pyfunction!(length))?;
     m.add_wrapped(wrap_pyfunction!(like))?;
