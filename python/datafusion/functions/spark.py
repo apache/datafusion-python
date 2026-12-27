@@ -530,6 +530,67 @@ def if_(condition: Expr, if_true: Expr | Any, if_false: Expr | Any) -> Expr:
     )
 
 
+def greatest(*cols: Expr) -> Expr:
+    """Spark ``greatest``: greatest value of the arguments, skipping NULLs.
+
+    The result is NULL only when every argument is NULL. At least two
+    arguments are required. NaN is greater than every other value, and
+    ``-0.0`` equals ``0.0``, so the first of equal arguments wins.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"a": [1, None], "b": [3, None]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.greatest(
+        ...         dfn.col("a"), dfn.col("b"), dfn.lit(2)
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v").to_pylist()
+        [3, 2]
+    """
+    return Expr(_f.greatest(*[c.expr for c in cols]))
+
+
+def least(*cols: Expr) -> Expr:
+    """Spark ``least``: least value of the arguments, skipping NULLs.
+
+    The result is NULL only when every argument is NULL. At least two
+    arguments are required. NaN is greater than every other value, and
+    ``-0.0`` equals ``0.0``, so the first of equal arguments wins.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"a": [1, None], "b": [3, None]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.least(
+        ...         dfn.col("a"), dfn.col("b"), dfn.lit(2)
+        ...     ).alias("v")
+        ... )
+        >>> r.collect_column("v").to_pylist()
+        [1, 2]
+    """
+    return Expr(_f.least(*[c.expr for c in cols]))
+
+
+def nanvl(col1: Expr, col2: Expr) -> Expr:
+    """Spark ``nanvl``: ``col1`` if it is not NaN, else ``col2``.
+
+    If ``col1`` is NULL the result is NULL, even when ``col2`` is not
+    NULL. Both arguments are cast to DOUBLE, or to FLOAT when both are
+    FLOAT.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [float("nan"), 5.0, None]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.nanvl(dfn.col("x"), dfn.lit(123.0)).alias("v")
+        ... )
+        >>> r.collect_column("v").to_pylist()
+        [123.0, 5.0, None]
+    """
+    return Expr(_f.nanvl(col1.expr, col2.expr))
+
+
 def spark_cast(arg: Expr, type_str: Expr | str) -> Expr:
     """Spark ``cast``: cast ``arg`` to the type named by ``type_str``.
 
@@ -1109,6 +1170,26 @@ def xxhash64(*cols: Expr) -> Expr:
         -4367754540140381902
     """
     return Expr(_f.xxhash64(*[c.expr for c in cols]))
+
+
+def hash(*cols: Expr) -> Expr:
+    """Spark ``hash``: 32-bit Murmur3 hash of the arguments, seed 42.
+
+    Arguments are hashed in order, each seeding the next, so argument
+    order matters. NULL arguments are skipped, so the result is never
+    NULL. The result depends on the input type: an integer literal is a
+    BIGINT here but an INT in Spark, so cast it to INT to match Spark.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [1]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.hash(dfn.lit(1)).alias("v")
+        ... )
+        >>> r.collect_column("v")[0].as_py()
+        -1712319331
+    """
+    return Expr(_f.hash(*[c.expr for c in cols]))
 
 
 # ---------------------------------------------------------------------------
@@ -2163,6 +2244,8 @@ __all__ = [
     "format_string",
     "from_utc_timestamp",
     "getbit",
+    "greatest",
+    "hash",
     "hex",
     "hour",
     "hypot",
@@ -2172,6 +2255,7 @@ __all__ = [
     # JSON
     "json_tuple",
     "last_day",
+    "least",
     "length",
     "like",
     "luhn_check",
@@ -2184,6 +2268,7 @@ __all__ = [
     "minute",
     "modulus",
     "monthname",
+    "nanvl",
     "negative",
     "next_day",
     # URL

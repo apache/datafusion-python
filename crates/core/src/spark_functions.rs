@@ -143,6 +143,11 @@ spark_udf_vec!(stack, udf::generator::stack);
 fn if_(condition: PyExpr, if_true: PyExpr, if_false: PyExpr) -> PyExpr {
     expr_fn::r#if(condition.into(), if_true.into(), if_false.into()).into()
 }
+spark_expr_fn!(nanvl, expr1 expr2);
+// `greatest`/`least` are variadic; the upstream `expr_fn` wrappers take a
+// single `Expr` for `args`, so call the UDFs directly to keep `*cols`.
+spark_udf_vec!(greatest, udf::math::greatest);
+spark_udf_vec!(least, udf::math::least);
 
 // `spark_cast` is config-injected by the upstream `expr_fn` helper; defaults
 // applied automatically there.
@@ -184,6 +189,7 @@ spark_expr_fn!(crc32, arg1);
 spark_expr_fn!(sha1, arg1);
 spark_expr_fn!(sha2, arg1 bit_length);
 spark_udf_vec!(xxhash64, udf::hash::xxhash64);
+spark_udf_vec!(hash, udf::hash::hash);
 
 // ---------------------------------------------------------------------------
 // JSON functions
@@ -320,6 +326,9 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(stack))?;
     // Conditional
     m.add_wrapped(wrap_pyfunction!(if_))?;
+    m.add_wrapped(wrap_pyfunction!(nanvl))?;
+    m.add_wrapped(wrap_pyfunction!(greatest))?;
+    m.add_wrapped(wrap_pyfunction!(least))?;
     // Conversion
     m.add_wrapped(wrap_pyfunction!(spark_cast))?;
     // Datetime
@@ -351,6 +360,7 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(sha1))?;
     m.add_wrapped(wrap_pyfunction!(sha2))?;
     m.add_wrapped(wrap_pyfunction!(xxhash64))?;
+    m.add_wrapped(wrap_pyfunction!(hash))?;
     // JSON
     m.add_wrapped(wrap_pyfunction!(json_tuple))?;
     // Map
