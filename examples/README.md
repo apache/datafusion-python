@@ -62,12 +62,6 @@ type and codec boundaries rather than same-library Rust downcasts.
 
 - [Serialize query plans using Substrait](./substrait.py)
 
-### Executing SQL against DataFrame Libraries (Experimental)
-
-- [Executing SQL on Polars](./sql-on-polars.py)
-- [Executing SQL on Pandas](./sql-on-pandas.py)
-- [Executing SQL on cuDF](./sql-on-cudf.py)
-
 ## TPC-H Examples
 
 Within the subdirectory `tpch` there are 22 examples that reproduce queries in
