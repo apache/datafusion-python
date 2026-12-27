@@ -25,7 +25,7 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
-use crate::codec::PythonPhysicalCodec;
+use crate::codec::{CodecClaims, PythonPhysicalCodec};
 use crate::context::PySessionContext;
 use crate::errors::PyDataFusionResult;
 use crate::metrics::PyMetricsSet;
@@ -46,6 +46,20 @@ impl PyExecutionPlan {
     /// creates a new PyPhysicalPlan
     pub fn new(plan: Arc<dyn ExecutionPlan>) -> Self {
         Self { plan }
+    }
+
+    fn encode_plan<'py>(
+        &self,
+        py: Python<'py>,
+        codec: &dyn datafusion_proto::physical_plan::PhysicalExtensionCodec,
+    ) -> PyDataFusionResult<Bound<'py, PyBytes>> {
+        let proto = datafusion_proto::protobuf::PhysicalPlanNode::try_from_physical_plan(
+            self.plan.clone(),
+            codec,
+        )?;
+
+        let bytes = proto.encode_to_vec();
+        Ok(PyBytes::new(py, &bytes))
     }
 }
 
@@ -87,13 +101,19 @@ impl PyExecutionPlan {
                 &default_codec
             }
         };
-        let proto = datafusion_proto::protobuf::PhysicalPlanNode::try_from_physical_plan(
-            self.plan.clone(),
-            codec,
-        )?;
+        self.encode_plan(py, codec)
+    }
 
-        let bytes = proto.encode_to_vec();
-        Ok(PyBytes::new(py, &bytes))
+    fn to_bytes_with_codecs<'py>(
+        &self,
+        py: Python<'py>,
+        ctx: PySessionContext,
+    ) -> PyDataFusionResult<(Bound<'py, PyBytes>, CodecClaims)> {
+        let mut codec = ctx.physical_codec().as_ref().clone();
+        let trace = codec.trace.insert(Default::default()).clone();
+        let bytes = self.encode_plan(py, &codec)?;
+        let claims = std::mem::take(&mut *trace.lock());
+        Ok((bytes, claims))
     }
 
     #[staticmethod]
