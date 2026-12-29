@@ -287,6 +287,94 @@ def slice(x: Expr, start: Expr | int, length: Expr | int) -> Expr:
     )
 
 
+def array_insert(arr: Expr, pos: Expr | int, value: Expr | Any) -> Expr:
+    """Spark ``array_insert``: inserts ``value`` into ``arr`` at index ``pos``.
+
+    ``pos`` is 1-based, and a negative ``pos`` counts from the end, so ``-1``
+    inserts after the last element. An index past the end pads the array with
+    NULLs. ``pos`` of 0 is an error. ``pos`` accepts a native ``int`` and
+    ``value`` a native Python literal, or either one as an :class:`Expr`.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [[1, 2, 3]]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.array_insert(dfn.col("x"), 2, 9).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        [1, 9, 2, 3]
+        >>> r = df.select(
+        ...     dfn.functions.spark.array_insert(dfn.col("x"), -1, 9).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        [1, 2, 3, 9]
+    """
+    return Expr(
+        _f.array_insert(arr.expr, coerce_to_expr(pos).expr, coerce_to_expr(value).expr)
+    )
+
+
+def array_max(col: Expr) -> Expr:
+    """Spark ``array_max``: the largest non-NULL element of the array.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [[3, None, 7, 1]]})
+        >>> r = df.select(dfn.functions.spark.array_max(dfn.col("x")).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        7
+    """
+    return Expr(_f.array_max(col.expr))
+
+
+def array_min(col: Expr) -> Expr:
+    """Spark ``array_min``: the smallest non-NULL element of the array.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [[3, None, 7, 1]]})
+        >>> r = df.select(dfn.functions.spark.array_min(dfn.col("x")).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        1
+    """
+    return Expr(_f.array_min(col.expr))
+
+
+def array_position(col: Expr, value: Expr | Any) -> Expr:
+    """Spark ``array_position``: 1-based position of the first ``value``.
+
+    Returns 0 when ``value`` is not in the array. ``value`` accepts a native
+    Python literal or an :class:`Expr`.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [[4, 5, 6, 5]]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.array_position(dfn.col("x"), 5).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        2
+        >>> r = df.select(
+        ...     dfn.functions.spark.array_position(dfn.col("x"), 9).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        0
+    """
+    return Expr(_f.array_position(col.expr, coerce_to_expr(value).expr))
+
+
+def array_remove(col: Expr, element: Expr | Any) -> Expr:
+    """Spark ``array_remove``: removes every element equal to ``element``.
+
+    ``element`` accepts a native Python literal or an :class:`Expr`.
+
+    Examples:
+        >>> ctx = dfn.SessionContext()
+        >>> df = ctx.from_pydict({"x": [[1, 2, 1, 3]]})
+        >>> r = df.select(
+        ...     dfn.functions.spark.array_remove(dfn.col("x"), 1).alias("v"))
+        >>> r.collect_column("v")[0].as_py()
+        [2, 3]
+    """
+    return Expr(_f.array_remove(col.expr, coerce_to_expr(element).expr))
+
+
 # ---------------------------------------------------------------------------
 # Bitmap functions
 # ---------------------------------------------------------------------------
@@ -2117,6 +2205,11 @@ __all__ = [
     "array",
     # Array
     "array_contains",
+    "array_insert",
+    "array_max",
+    "array_min",
+    "array_position",
+    "array_remove",
     "array_repeat",
     # String
     "ascii",

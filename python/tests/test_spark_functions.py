@@ -219,6 +219,48 @@ def test_array_repeat(df):
     assert _val(df, spark.array_repeat(lit("a"), lit(3))) == ["a", "a", "a"]
 
 
+@pytest.mark.parametrize(
+    ("pos", "expected"),
+    [
+        (1, [9, 1, 2, 3]),
+        (2, [1, 9, 2, 3]),
+        (4, [1, 2, 3, 9]),
+        (6, [1, 2, 3, None, None, 9]),
+        (-1, [1, 2, 3, 9]),
+        (-3, [1, 9, 2, 3]),
+    ],
+)
+def test_array_insert(df, pos, expected):
+    arr = spark.array(lit(1), lit(2), lit(3))
+    assert _val(df, spark.array_insert(arr, lit(pos), lit(9))) == expected
+
+
+def test_array_insert_zero_index_errors(df):
+    arr = spark.array(lit(1), lit(2), lit(3))
+    with pytest.raises(Exception, match="INVALID_INDEX_OF_ZERO"):
+        _val(df, spark.array_insert(arr, lit(0), lit(9)))
+
+
+def test_array_max_min(df):
+    assert _val(df, spark.array_max(col("a"))) == 3
+    assert _val(df, spark.array_min(col("a"))) == 1
+    arr = spark.array(lit(3), lit(None), lit(7), lit(1))
+    assert _val(df, spark.array_max(arr)) == 7
+    assert _val(df, spark.array_min(arr)) == 1
+
+
+def test_array_position(df):
+    arr = spark.array(lit(4), lit(5), lit(6), lit(5))
+    assert _val(df, spark.array_position(arr, lit(5))) == 2
+    assert _val(df, spark.array_position(arr, lit(9))) == 0
+
+
+def test_array_remove(df):
+    arr = spark.array(lit(1), lit(2), lit(1), lit(3))
+    assert _val(df, spark.array_remove(arr, lit(1))) == [2, 3]
+    assert _val(df, spark.array_remove(arr, lit(9))) == [1, 2, 1, 3]
+
+
 def test_if(df):
     assert _val(df, spark.if_(lit(True), lit("yes"), lit("no"))) == "yes"
     assert _val(df, spark.if_(lit(False), lit("yes"), lit("no"))) == "no"
@@ -402,6 +444,21 @@ def test_format_string_plain_str_format():
             lambda: spark.array_contains(spark.array(lit(1), lit(2)), 1),
             lambda: spark.array_contains(spark.array(lit(1), lit(2)), lit(1)),
             True,
+        ),
+        (
+            lambda: spark.array_insert(spark.array(lit(1), lit(2)), 2, 9),
+            lambda: spark.array_insert(spark.array(lit(1), lit(2)), lit(2), lit(9)),
+            [1, 9, 2],
+        ),
+        (
+            lambda: spark.array_position(spark.array(lit(1), lit(2)), 2),
+            lambda: spark.array_position(spark.array(lit(1), lit(2)), lit(2)),
+            2,
+        ),
+        (
+            lambda: spark.array_remove(spark.array(lit(1), lit(2)), 1),
+            lambda: spark.array_remove(spark.array(lit(1), lit(2)), lit(1)),
+            [2],
         ),
     ],
 )
