@@ -110,6 +110,11 @@ spark_udf_vec!(array, udf::array::array);
 spark_expr_fn!(shuffle, arg1);
 spark_expr_fn!(array_repeat, element count);
 spark_expr_fn!(slice, arr start length);
+spark_expr_fn!(array_insert, arr pos item);
+spark_expr_fn!(array_max, arr);
+spark_expr_fn!(array_min, arr);
+spark_expr_fn!(array_position, arr element);
+spark_expr_fn!(array_remove, arr element);
 
 // ---------------------------------------------------------------------------
 // Bitmap functions
@@ -303,6 +308,11 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(shuffle))?;
     m.add_wrapped(wrap_pyfunction!(array_repeat))?;
     m.add_wrapped(wrap_pyfunction!(slice))?;
+    m.add_wrapped(wrap_pyfunction!(array_insert))?;
+    m.add_wrapped(wrap_pyfunction!(array_max))?;
+    m.add_wrapped(wrap_pyfunction!(array_min))?;
+    m.add_wrapped(wrap_pyfunction!(array_position))?;
+    m.add_wrapped(wrap_pyfunction!(array_remove))?;
     // Bitmap
     m.add_wrapped(wrap_pyfunction!(bitmap_count))?;
     m.add_wrapped(wrap_pyfunction!(bitmap_bit_position))?;
