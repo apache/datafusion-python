@@ -1166,37 +1166,35 @@ def test_scalar_conversion() -> None:
         def __arrow_c_array__(self, requested_schema=None):
             return self.val.__arrow_c_array__(requested_schema=requested_schema)
 
-    expected_value = lit(1)
-    assert str(expected_value) == "Expr(Int64(1))"
+    assert str(lit(1)) == "Expr(Int64(1))"
 
     # Test pyarrow imports
-    assert expected_value == lit(pa.scalar(1))
-    assert expected_value == lit(pa.scalar(1, type=pa.int32()))
+    assert lit(pa.scalar(1)).python_value().as_py() == 1
+    assert lit(pa.scalar(1, type=pa.int32())).python_value().as_py() == 1
 
     # Test nanoarrow
     na_scalar = nanoarrow.Array([1], nanoarrow.int32())[0]
-    assert expected_value == lit(na_scalar)
+    assert lit(na_scalar).python_value().as_py() == 1
 
     # Test pyo3
     arro3_scalar = arro3.core.Scalar(1, type=arro3.core.DataType.int32())
-    assert expected_value == lit(arro3_scalar)
+    assert lit(arro3_scalar).python_value().as_py() == 1
 
     generic_scalar = WrappedPyArrow(pa.array([1]))
-    assert expected_value == lit(generic_scalar)
+    assert lit(generic_scalar).python_value().as_py() == 1
 
-    expected_value = lit([1, 2, 3])
-    assert str(expected_value) == "Expr(List([1, 2, 3]))"
+    assert str(lit([1, 2, 3])) == "Expr(List([1, 2, 3]))"
 
-    assert expected_value == lit(pa.scalar([1, 2, 3]))
+    assert lit(pa.scalar([1, 2, 3])).python_value().as_py() == [1, 2, 3]
 
     na_array = nanoarrow.Array([1, 2, 3], nanoarrow.int32())
-    assert expected_value == lit(na_array)
+    assert lit(na_array).python_value().as_py() == [1, 2, 3]
 
     arro3_array = arro3.core.Array([1, 2, 3], type=arro3.core.DataType.int32())
-    assert expected_value == lit(arro3_array)
+    assert lit(arro3_array).python_value().as_py() == [1, 2, 3]
 
     generic_array = WrappedPyArrow(pa.array([1, 2, 3]))
-    assert expected_value == lit(generic_array)
+    assert lit(generic_array).python_value().as_py() == [1, 2, 3]
 
 
 def test_ensure_expr():
