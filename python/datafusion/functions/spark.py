@@ -1346,6 +1346,21 @@ def hypot(col1: Expr | float, col2: Expr | float) -> Expr:
     return Expr(_f.hypot(coerce_to_expr(col1).expr, coerce_to_expr(col2).expr))
 
 
+def log1p(col: Expr | str) -> Expr:
+    """Return the natural logarithm of ``1 + col`` accurately near zero.
+
+    Values less than or equal to -1 and NULL inputs return NULL.
+
+    Examples:
+        >>> from datafusion.functions import spark
+        >>> df = dfn.SessionContext().from_pydict({"x": [-1.0, 0.0, 1e-20]})
+        >>> result = df.select(spark.log1p("x").alias("v"))
+        >>> result.collect_column("v").to_pylist()
+        [None, 0.0, 1e-20]
+    """
+    return Expr(_f.log1p(_to_raw_expr(col)))
+
+
 def modulus(dividend: Expr | float, divisor: Expr | float) -> Expr:
     """Spark ``mod``: remainder of ``dividend / divisor`` (sign follows dividend).
 
@@ -1536,6 +1551,22 @@ def negative(col: Expr) -> Expr:
         -3
     """
     return Expr(_f.negative(col.expr))
+
+
+def positive(col: Expr | str) -> Expr:
+    """Apply unary plus, preserving the sign of numeric values.
+
+    String columns are cast to double. Invalid strings return NULL with
+    ANSI mode disabled and raise an error with ANSI mode enabled.
+
+    Examples:
+        >>> from datafusion.functions import spark
+        >>> df = dfn.SessionContext().from_pydict({"x": [-3, 0, None]})
+        >>> result = df.select(spark.positive(col("x")).alias("v"))
+        >>> result.collect_column("v").to_pylist()
+        [-3, 0, None]
+    """
+    return Expr(_f.positive(_to_raw_expr(col)))
 
 
 def bin(col: Expr) -> Expr:
@@ -2174,6 +2205,7 @@ __all__ = [
     "last_day",
     "length",
     "like",
+    "log1p",
     "luhn_check",
     "make_dt_interval",
     "make_interval",
@@ -2189,6 +2221,7 @@ __all__ = [
     # URL
     "parse_url",
     "pmod",
+    "positive",
     "pow",
     "power",
     "printf",
