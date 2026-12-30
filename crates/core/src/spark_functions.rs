@@ -212,6 +212,7 @@ spark_expr_fn!(factorial, arg1);
 spark_expr_fn!(floor, arg1);
 spark_expr_fn!(hex, arg1);
 spark_expr_fn!(hypot, arg1 arg2);
+spark_expr_fn!(log1p, arg1);
 spark_expr_fn!(modulus, dividend divisor);
 spark_expr_fn!(pmod, dividend divisor);
 spark_expr_fn!(pow, arg1 arg2);
@@ -222,6 +223,7 @@ spark_expr_fn!(width_bucket, value min_value max_value num_buckets);
 spark_expr_fn!(csc, arg1);
 spark_expr_fn!(sec, arg1);
 spark_expr_fn!(negative, arg1);
+spark_expr_fn!(positive, arg1);
 spark_expr_fn!(bin, arg1);
 
 // ---------------------------------------------------------------------------
@@ -367,6 +369,7 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(floor))?;
     m.add_wrapped(wrap_pyfunction!(hex))?;
     m.add_wrapped(wrap_pyfunction!(hypot))?;
+    m.add_wrapped(wrap_pyfunction!(log1p))?;
     m.add_wrapped(wrap_pyfunction!(modulus))?;
     m.add_wrapped(wrap_pyfunction!(pmod))?;
     m.add_wrapped(wrap_pyfunction!(pow))?;
@@ -377,6 +380,7 @@ pub(crate) fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(csc))?;
     m.add_wrapped(wrap_pyfunction!(sec))?;
     m.add_wrapped(wrap_pyfunction!(negative))?;
+    m.add_wrapped(wrap_pyfunction!(positive))?;
     m.add_wrapped(wrap_pyfunction!(bin))?;
     // String
     m.add_wrapped(wrap_pyfunction!(ascii))?;
