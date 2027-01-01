@@ -450,6 +450,44 @@ impl PyDataFrame {
     }
 }
 
+/// Drops the right input's equality keys from the output of an ASOF join.
+///
+/// An ASOF join keeps every left row, so the left keys are already complete.
+/// They are not coalesced with the right keys because that would coerce them to
+/// a common type and remove their qualifier.
+fn drop_right_asof_keys(df: DataFrame) -> datafusion::error::Result<DataFrame> {
+    let LogicalPlan::AsOfJoin(join) = df.logical_plan() else {
+        return Err(DataFusionError::Internal(
+            "expected an ASOF join plan".to_string(),
+        ));
+    };
+    let right_keys = join
+        .on
+        .iter()
+        .filter_map(|(_, right)| right.get_as_join_column())
+        .collect::<Vec<_>>();
+    let columns = join.schema.columns();
+    let mut expr = Vec::with_capacity(columns.len());
+    for (index, column) in columns.iter().enumerate() {
+        if right_keys.contains(&column) {
+            continue;
+        }
+        // A projection finds its input columns by name, and `s1` also matches
+        // `x.s1`. Fail rather than return the values of another column.
+        let resolved = join.schema.index_of_column(column)?;
+        if resolved != index {
+            return Err(DataFusionError::Plan(format!(
+                "join_asof_using cannot drop the right key columns because {column} \
+                 is ambiguous with {}. Use DataFrame.alias() to rename one source \
+                 table before it is first joined, or set coalesce_duplicate_keys=False",
+                columns[resolved]
+            )));
+        }
+        expr.push(Expr::Column(column.clone()));
+    }
+    df.select(expr)
+}
+
 /// Synchronous wrapper around partitioned [`SendableRecordBatchStream`]s used
 /// for the `__arrow_c_stream__` implementation.
 ///
@@ -861,6 +899,43 @@ impl PyDataFrame {
             .as_ref()
             .clone()
             .join_on(right.df.as_ref().clone(), join_type, exprs)?;
+        Ok(Self::new(df))
+    }
+
+    #[pyo3(signature = (right, match_condition, on=None))]
+    fn join_asof(
+        &self,
+        right: PyDataFrame,
+        match_condition: PyExpr,
+        on: Option<PyExpr>,
+    ) -> PyDataFusionResult<Self> {
+        let df = self.df.as_ref().clone().join_asof(
+            right.df.as_ref().clone(),
+            on.map(Into::into),
+            match_condition.into(),
+        )?;
+        Ok(Self::new(df))
+    }
+
+    fn join_asof_using(
+        &self,
+        right: PyDataFrame,
+        using_keys: Vec<PyBackedStr>,
+        match_condition: PyExpr,
+        coalesce_keys: bool,
+    ) -> PyDataFusionResult<Self> {
+        let keys = using_keys
+            .iter()
+            .map(|key| Column::from_name(key.as_ref() as &str))
+            .collect();
+        let mut df = self.df.as_ref().clone().join_asof_using(
+            right.df.as_ref().clone(),
+            keys,
+            match_condition.into(),
+        )?;
+        if coalesce_keys {
+            df = drop_right_asof_keys(df)?;
+        }
         Ok(Self::new(df))
     }
 
