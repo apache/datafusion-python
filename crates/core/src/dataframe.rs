@@ -466,13 +466,25 @@ fn drop_right_asof_keys(df: DataFrame) -> datafusion::error::Result<DataFrame> {
         .iter()
         .filter_map(|(_, right)| right.get_as_join_column())
         .collect::<Vec<_>>();
-    let expr = join
-        .schema
-        .columns()
-        .into_iter()
-        .filter(|column| !right_keys.contains(&column))
-        .map(Expr::Column)
-        .collect::<Vec<_>>();
+    let columns = join.schema.columns();
+    let mut expr = Vec::with_capacity(columns.len());
+    for (index, column) in columns.iter().enumerate() {
+        if right_keys.contains(&column) {
+            continue;
+        }
+        // A projection finds its input columns by name, and `s1` also matches
+        // `x.s1`. Fail rather than return the values of another column.
+        let resolved = join.schema.index_of_column(column)?;
+        if resolved != index {
+            return Err(DataFusionError::Plan(format!(
+                "join_asof_using cannot drop the right key columns because {column} \
+                 is ambiguous with {}. Use DataFrame.alias() to rename one source \
+                 table before it is first joined, or set coalesce_duplicate_keys=False",
+                columns[resolved]
+            )));
+        }
+        expr.push(Expr::Column(column.clone()));
+    }
     df.select(expr)
 }
 

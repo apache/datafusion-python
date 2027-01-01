@@ -1039,6 +1039,45 @@ def test_join_asof_using_chained(asof_frames, coalesce_first):
     }
 
 
+@pytest.mark.parametrize(("left", "right"), [("s1", "x.s1"), ("x.s1", "s1")])
+def test_join_asof_using_overlapping_qualifiers(left, right):
+    ctx = SessionContext()
+    ctx.sql("CREATE SCHEMA x").collect()
+    trades = ctx.from_pydict({"k": ["a", "a"], "t": [5, 1], "v": [50, 60]}, name=left)
+    prices = ctx.from_pydict({"k": ["a"], "u": [2], "v": [20]}, name=right)
+
+    def rows(df):
+        # Read by position, because the column names repeat.
+        table = pa.table(df)
+        return sorted(zip(*(c.to_pylist() for c in table.columns), strict=True))
+
+    # "s1.v" and "x.s1.v" match each other, so a projection would return the
+    # left values for both.
+    condition = column(f"{left}.t") >= column(f"{right}.u")
+    with pytest.raises(
+        Exception,
+        match=rf"{re.escape(right)}\.v is ambiguous with {re.escape(left)}\.v.*alias",
+    ):
+        trades.join_asof_using(prices, "k", condition)
+
+    both = trades.join_asof_using(prices, "k", condition, coalesce_duplicate_keys=False)
+    assert rows(both) == [
+        ("a", 1, 60, None, None, None),
+        ("a", 5, 50, "a", 2, 20),
+    ]
+
+    aliased = trades.join_asof_using(
+        prices.alias("p"), "k", column(f"{left}.t") >= column("p.u")
+    )
+    assert rows(aliased) == [("a", 1, 60, None, None), ("a", 5, 50, 2, 20)]
+
+    # Without a repeated column name there is nothing to confuse.
+    distinct = trades.join_asof_using(
+        prices.select(column("k"), column("u")), "k", condition
+    )
+    assert rows(distinct) == [("a", 1, 60, None), ("a", 5, 50, 2)]
+
+
 def test_join_asof_using_two_keys():
     ctx = SessionContext()
     trades = ctx.from_pydict(

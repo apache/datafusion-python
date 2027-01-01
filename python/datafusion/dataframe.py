@@ -1342,8 +1342,11 @@ class DataFrame:
                 whose left side refers to this DataFrame and whose right side
                 refers to ``right``.
             coalesce_duplicate_keys: When True, drop the key columns of ``right``
-                from the result. When False, keep the key columns of both
-                DataFrames.
+                from the result. This raises an error if a remaining column is
+                ambiguous, as when tables named ``s1`` and ``x.s1`` share
+                another column name; use :py:meth:`alias` to rename one of them
+                before it is first joined. When False, keep the key columns of
+                both DataFrames.
 
         Returns:
             DataFrame after join.
